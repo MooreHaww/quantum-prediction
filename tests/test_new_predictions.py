@@ -19,6 +19,7 @@ def add_prediction(root, name, why=None):
     folder.mkdir(parents=True)
     content = {"created": f"{name[:10]}T09:00:00+00:00", "backend": name[11:], "why_new": why}
     write_json(folder / "prediction.json", content | {"score": {"grover-3": {"average": 0.862}}})
+    (folder / "circuits.qpy").write_bytes(b"circuits")
     return folder
 
 

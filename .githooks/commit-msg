@@ -1,0 +1,4 @@
+#!/bin/sh
+# Blocks a commit message that holds an IBM token or CRN, and any commit if the check cannot run.
+root="$(dirname "$0")/.."
+exec "$root/.venv/Scripts/python" "$root/private.py" "$1"

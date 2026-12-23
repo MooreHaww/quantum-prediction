@@ -12,6 +12,7 @@ from prediction import load_prediction, make_prediction, read_json, write_json
 from rules import hits, score
 
 
+FAKE_CRN = ":".join(["crn", "v1", "made-up"])  # assembled, so it does not trip the commit check
 PREDICTION = Path("C:/Users/someone/project/predictions/2026-12-23-ibm_fez")
 
 
@@ -34,6 +35,7 @@ def repo(tmp_path):
     folder = tmp_path / "work" / "predictions" / "p"
     folder.mkdir(parents=True)
     write_json(folder / "prediction.json", {"any": "content"})
+    (folder / "circuits.qpy").write_bytes(b"circuits")
     git("config", "user.name", "test")
     git("config", "user.email", "test@example.invalid")
     git("remote", "add", "origin", str(tmp_path / "remote"))
@@ -165,7 +167,7 @@ class FinishedJob:
         return 23
 
     def metrics(self):
-        return {"timestamps": {"running": "2026-12-23T10:00:00Z"}, "instance": "crn:v1:secret"}
+        return {"timestamps": {"running": "2026-12-23T10:00:00Z"}, "instance": FAKE_CRN}
 
     def properties(self):
         return SimpleNamespace(last_update_date=datetime.fromisoformat(self._calibrated))

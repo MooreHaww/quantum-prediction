@@ -28,6 +28,7 @@ from prediction import (
     prediction_folders,
     read_json,
 )
+from private import run_masked
 from report import headline, percent, prediction_list, table
 from rules import score
 
@@ -136,4 +137,4 @@ def main(arguments=None):
 
 
 if __name__ == "__main__":
-    main()
+    run_masked(main)

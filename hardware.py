@@ -5,6 +5,7 @@ import sys
 from qiskit.transpiler import generate_preset_pass_manager
 from qiskit_aer import AerSimulator
 from qiskit_ibm_runtime import IBMBackend, SamplerV2
+from qiskit_ibm_runtime.fake_provider.fake_backend import FakeBackendV2
 
 from circuits import SEED, SHOTS, all_circuits
 
@@ -43,8 +44,8 @@ def make_sampler(mode, seed=None, real=False):
 
     Handing the sampler a live machine submits a real job, so that has to be asked for.
     """
-    if isinstance(mode, IBMBackend) != real:
-        raise ValueError("a live machine means a real job: pass real=True for that, and only that")
+    if not isinstance(mode, IBMBackend if real else (AerSimulator, FakeBackendV2)):
+        raise ValueError("a real job needs a live machine and real=True, anything else needs a known simulator")
     if real and "pytest" in sys.modules:
         raise RuntimeError("a real job can never be started from a test")
     sampler = SamplerV2(mode=mode)

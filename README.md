@@ -46,9 +46,13 @@ Python 3.12 on Windows:
 
 ```powershell
 py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m pip install --upgrade pip==26.3.1
+.venv\Scripts\python -m pip install -r requirements-lock.txt
+git config core.hooksPath .githooks
 .venv\Scripts\python -m pytest
 ```
+
+`requirements.txt` lists the packages this project uses directly, and `requirements-lock.txt` fixes the version of every package. The `git config` line switches on a check that blocks any commit holding something that looks like an IBM token or CRN. It has to be run once in each clone.
 
 The tests take a few minutes. They need no IBM account, and network access is blocked while they run.
 
@@ -71,4 +75,4 @@ With an IBM Quantum account saved on the PC ([how to](docs/research.md#3-connect
 
 If the day passes before the job is sent, a new prediction can be made with `python run.py predict --why "the reason"`, but only while no job is pending or has returned counts. Earlier predictions stay in the repo, `predict` prints a list of them for this README, and only the newest one can be sent and scored.
 
-`submit` refuses to run if the repo has unpushed or uncommitted changes, if the prediction is from another day or has been replaced, if this README does not list the earlier predictions, or if a job was already sent.
+`submit` refuses to run if the repo has unpushed or uncommitted changes, if the prediction is from another day or has been replaced, if this README does not list the earlier predictions, if a job was already sent, or if it cannot confirm that the job would run on the free Open Plan.

@@ -1,6 +1,5 @@
 """The single hardware job: what must be true first, sending it, and collecting the counts."""
 
-import json
 import subprocess
 import sys
 from datetime import datetime
@@ -8,7 +7,7 @@ from datetime import datetime
 from qiskit_ibm_runtime import QiskitRuntimeService
 
 from hardware import MAX_EXECUTION_SECONDS, circuit_problems, make_sampler, read_counts
-from prediction import load_prediction, prediction_folders, read_json, write_json
+from prediction import load_prediction, prediction_folders, read_json, to_json, write_json
 from rules import score
 
 
@@ -30,12 +29,13 @@ def publishing_problems(folder):
         return subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True)
 
     problems = []
-    if not git("ls-files", ".").stdout.strip():
-        problems.append(f"{folder} is not in git")
+    if git("ls-files", "--error-unmatch", "prediction.json", "circuits.qpy").returncode != 0:
+        problems.append(f"prediction.json or circuits.qpy in {folder.name} is not in git")
     if git("status", "--porcelain").stdout.strip():
         problems.append("the repo has uncommitted changes")
+    on_a_remote = git("rev-parse", "--symbolic-full-name", "@{upstream}").stdout.startswith("refs/remotes/")
     unpushed = git("log", "--oneline", "@{upstream}..HEAD")
-    if unpushed.returncode != 0 or unpushed.stdout.strip():
+    if not on_a_remote or unpushed.returncode != 0 or unpushed.stdout.strip():
         problems.append("the latest commits are not pushed")
     if git("log", "--oneline", "--no-renames", "--diff-filter=MD", "--", "..").stdout.strip():
         problems.append("an earlier prediction was changed or deleted after it was committed")
@@ -70,8 +70,26 @@ def run_problems(prediction, circuits, backend, status, seconds_left, now):
     return problems
 
 
+def plan_problems(service, backend):
+    """The job may only go to an Open Plan instance. Any doubt about the plan refuses it."""
+    try:
+        crn = backend._instance  # the instance this job would be sent to
+        plans = {i.get("plan") for i in service.instances() if i.get("crn") == crn}
+        if crn and service.active_instance() == crn and plans == {"open"}:
+            return []
+    except Exception:  # refuse below, whatever went wrong
+        pass
+    return ["cannot confirm that the job would run on the free Open Plan"]
+
+
+def already_sent(job_file):
+    return job_file.exists() or (job_file.parent / "counts.json").exists()
+
+
 def reserve(job_file, folder, prediction):
     """Create the job file before sending. It fails if one exists, so a second job cannot go out."""
+    if already_sent(job_file):
+        raise FileExistsError(f"{job_file.parent.name} already holds a job or its counts")
     job_file.parent.mkdir(parents=True, exist_ok=True)
     record = {
         "job_id": None,
@@ -80,8 +98,9 @@ def reserve(job_file, folder, prediction):
         "prediction": folder.name,
         "circuits": prediction["circuits"],
     }
+    text = to_json(record)
     with open(job_file, "x", encoding="utf-8", newline="\n") as f:
-        json.dump(record, f, indent=2)
+        f.write(text)
 
 
 def save_job_id(job_file, job_id):
@@ -91,8 +110,8 @@ def save_job_id(job_file, job_id):
 def submit(folder, job_file):
     """Send the one real job. Uses real QPU time."""
     refuse_in_tests()
-    if job_file.exists():
-        raise SystemExit(f"{job_file} exists: a job was already sent, or was being sent. Not sending another.")
+    if already_sent(job_file):
+        raise SystemExit("results/ holds a job or its counts: one was sent, or was being sent. Not sending another.")
     prediction, circuits = load_prediction(folder)
     problems = publishing_problems(folder) + standing_problems(folder)
     if problems:
@@ -102,6 +121,7 @@ def submit(folder, job_file):
     backend = service.backend(prediction["backend"])
     seconds_left = service.usage().get("usage_remaining_seconds")
     problems = run_problems(prediction, circuits, backend, backend.status(), seconds_left, datetime.now())
+    problems += plan_problems(service, backend)
     if problems:
         raise SystemExit("Not sent:\n- " + "\n- ".join(problems))
 
@@ -155,6 +175,6 @@ def fetch(job_file):
     refuse_in_tests()
     record = read_json(job_file)
     if record["job_id"] is None:
-        raise SystemExit(f"{job_file} has no job ID: sending was interrupted. Check IBM's Workloads page.")
+        raise SystemExit("results/job.json has no job ID: sending was interrupted. Check IBM's Workloads page.")
     prediction, circuits = load_prediction(job_file.parent.parent / "predictions" / record["prediction"])
     return collect(connect().job(record["job_id"]), job_file, prediction, circuits)

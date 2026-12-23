@@ -9,6 +9,7 @@ from qiskit import qpy
 from circuits import SEED, SHOTS
 from hardware import circuit_problems, simulate, transpile_for
 from ideal import ideal_problems
+from private import holds_secret
 from rules import TOLERANCE, score
 
 
@@ -51,6 +52,8 @@ def new_prediction_problems(root, today, by_hand, why):
         problems.append(f"{', '.join(from_today)} was made today and is still valid")
     if earlier and not (why and why.strip()):
         problems.append('earlier predictions exist, so say why a new one is needed: --why "..."')
+    if why and holds_secret(why):
+        problems.append("the reason holds something that looks like a token or CRN")
     return problems
 
 
@@ -103,5 +106,12 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def to_json(data):
+    text = json.dumps(data, indent=2) + "\n"
+    if holds_secret(text):
+        raise ValueError("not saved: the data holds something that looks like a token or CRN")
+    return text
+
+
 def write_json(path, data):
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
+    path.write_text(to_json(data), encoding="utf-8", newline="\n")

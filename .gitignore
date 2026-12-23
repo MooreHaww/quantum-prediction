@@ -1,3 +1,16 @@
 .venv/
 __pycache__/
 .pytest_cache/
+
+# credentials and logs, wherever they end up
+.env
+.env.*
+.qiskit/
+qiskit-ibm*.json
+apikey*
+*token*.txt
+credentials*
+*.pem
+*.key
+*.log
+logs/
