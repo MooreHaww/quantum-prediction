@@ -44,7 +44,7 @@ def rehearse(backend):
         prediction, circuits = load_prediction(folder)
     result = make_sampler(backend, seed=1).run(circuits, shots=prediction["shots"]).result()
     measured = score(read_counts(result, circuits))
-    print(f"\nRehearsal on {backend.name} (simulated)\n\n{table(measured, prediction['score'])}")
+    print(f"\nRehearsal on {backend.name} (simulated)\n\n{table(measured, prediction['score'], prediction['tolerance'])}")
     if not all(test["passed"] for test in measured.values()):
         raise SystemExit(f"The rehearsal on {backend.name} missed the pass rules.")
     return measured
@@ -101,7 +101,7 @@ def report():
     prediction, _ = load_prediction(ROOT / "predictions" / record["prediction"])
     measured = score(saved["counts"])
     print(headline(measured, prediction["score"], saved))
-    print(f"\n{table(measured, prediction['score'])}\n")
+    print(f"\n{table(measured, prediction['score'], prediction['tolerance'])}\n")
     if len(prediction_folders(ROOT / "predictions")) > 1:
         print(f"Every prediction made:\n\n{prediction_list(ROOT / 'predictions', record['prediction'])}\n")
     print(f"Job `{saved['job_id']}`, {SHOTS} shots per circuit, {saved['usage_seconds']} s of QPU time.")

@@ -53,6 +53,23 @@ def test_predict_then_report_for_a_finished_job(stand_in_for_ibm, capsys):
     assert "calibration changed" in text
 
 
+def test_the_tolerances_saved_with_the_prediction_decide_even_if_the_rules_change_later(stand_in_for_ibm, capsys):
+    root = stand_in_for_ibm
+    run.main(["predict"])
+    [folder] = (root / "predictions").iterdir()
+    prediction = read_json(folder / "prediction.json")
+    strict = {test: -1 for test in prediction["tolerance"]}  # nothing can hit these
+    write_json(folder / "prediction.json", prediction | {"tolerance": strict})
+    (root / "results").mkdir()
+    write_json(root / "results" / "job.json", {"job_id": "abc123", "prediction": folder.name})
+    saved = {"job_id": "abc123", "backend": "ibm_kingston", "started": "2026-12-28T10:00:00Z", "usage_seconds": 23}
+    write_json(root / "results" / "counts.json", saved | {"calibration_changed": True, "counts": prediction["counts"]})
+    capsys.readouterr()
+    run.main(["report"])
+    text = capsys.readouterr().out
+    assert "miss (+0.0 points)" in text and "hit (" not in text
+
+
 def test_choosing_a_machine_by_hand_is_recorded_as_such(stand_in_for_ibm):
     run.main(["predict", "--backend", "ibm_fez"])
     [folder] = (stand_in_for_ibm / "predictions").iterdir()

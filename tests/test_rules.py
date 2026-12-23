@@ -1,7 +1,7 @@
 import pytest
 
 from circuits import ITEMS, SHOTS
-from rules import hits, score
+from rules import TOLERANCE, hits, score
 
 
 def counts_for(bell_match=(4000, 4000), two=3900, three=3300, **overrides):
@@ -63,6 +63,6 @@ def test_a_prediction_hits_within_5_points_and_0_10_and_misses_beyond():
     predicted = {"bell": {"value": 1.9}, "grover-2": {"average": 0.95}, "grover-3": {"average": 0.80}}
     edge = {"bell": {"value": 1.8}, "grover-2": {"average": 0.90}, "grover-3": {"average": 0.75}}
     beyond = {"bell": {"value": 1.799}, "grover-2": {"average": 0.899}, "grover-3": {"average": 0.851}}
-    assert [h["hit"] for h in hits(predicted, edge).values()] == [True, True, True]
-    assert [h["hit"] for h in hits(predicted, beyond).values()] == [False, False, False]
-    assert hits(predicted, edge)["grover-3"]["difference"] == pytest.approx(-0.05)
+    assert [h["hit"] for h in hits(predicted, edge, TOLERANCE).values()] == [True, True, True]
+    assert [h["hit"] for h in hits(predicted, beyond, TOLERANCE).values()] == [False, False, False]
+    assert hits(predicted, edge, TOLERANCE)["grover-3"]["difference"] == pytest.approx(-0.05)

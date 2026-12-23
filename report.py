@@ -26,8 +26,8 @@ def headline(measured, predicted, run):
     )
 
 
-def table(measured, predicted):
-    judged = hits(predicted, measured)
+def table(measured, predicted, tolerance):
+    judged = hits(predicted, measured, tolerance)
     rows = ["| Test | Ideal | Measured | Limit to beat | Result | Predicted | Prediction |", "|---|---|---|---|---|---|---|"]
 
     def row(name, ideal, value, limit, result, guess, prediction):

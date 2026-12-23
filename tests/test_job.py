@@ -9,7 +9,7 @@ from qiskit_ibm_runtime.fake_provider import FakeKingston
 import job
 from hardware import make_sampler
 from prediction import load_prediction, make_prediction, read_json, write_json
-from rules import hits, score
+from rules import TOLERANCE, hits, score
 
 
 FAKE_CRN = ":".join(["crn", "v1", "made-up"])  # assembled, so it does not trip the commit check
@@ -79,7 +79,7 @@ def ready(prediction_and_circuits):
         "circuits": circuits,
         "backend": FakeKingston(),
         "status": SimpleNamespace(operational=True, status_msg="active"),
-        "seconds_left": 600,
+        "usage": {"usage_remaining_seconds": 600, "usage_limit_reached": False},
         "now": datetime.fromisoformat(prediction["created"]) + timedelta(minutes=5),
     }
 
@@ -93,8 +93,9 @@ def test_nothing_blocks_a_run_that_is_ready(ready):
     [
         ({"status": SimpleNamespace(operational=False, status_msg="active")}, "not running"),
         ({"status": SimpleNamespace(operational=True, status_msg="internal")}, "not running"),
-        ({"seconds_left": 59}, "59 s"),
-        ({"seconds_left": None}, "free time"),
+        ({"usage": {"usage_remaining_seconds": 59}}, "59 s"),
+        ({"usage": {}}, "free time"),
+        ({"usage": {"usage_remaining_seconds": 600, "usage_limit_reached": True}}, "limit"),
     ],
 )
 def test_a_run_that_is_not_ready_is_blocked(ready, change, complaint):
@@ -102,7 +103,7 @@ def test_a_run_that_is_not_ready_is_blocked(ready, change, complaint):
 
 
 def test_60_seconds_left_is_enough(ready):
-    assert job.run_problems(**(ready | {"seconds_left": 60})) == []
+    assert job.run_problems(**(ready | {"usage": {"usage_remaining_seconds": 60}})) == []
 
 
 def test_a_prediction_from_another_day_is_blocked(ready):
@@ -139,6 +140,64 @@ def test_the_job_file_holds_only_what_is_safe_to_publish(tmp_path, ready):
     assert record["job_id"] == "abc123"
     assert record["prediction"] == "2026-12-23-ibm_fez"  # no full path, which would show the user name
     assert record["circuits"] == ready["prediction"]["circuits"]
+
+
+def test_a_sent_job_has_its_id_saved_and_the_next_step_shown(tmp_path, ready, capsys):
+    path = tmp_path / "job.json"
+    job.reserve(path, PREDICTION, ready["prediction"])
+    job.record_sending(lambda: SimpleNamespace(job_id=lambda: "abc123"), path)
+    assert read_json(path)["job_id"] == "abc123"
+    shown = capsys.readouterr().out
+    assert "abc123" in shown and "git add results/job.json" in shown and "git push" in shown
+    assert job.RECOVERY not in shown
+
+
+@pytest.mark.parametrize("problem", [ConnectionError, KeyboardInterrupt])
+def test_an_interrupted_sending_shows_the_recovery_steps_and_keeps_the_job_file(tmp_path, ready, capsys, problem):
+    def interrupted():
+        raise problem
+
+    path = tmp_path / "job.json"
+    job.reserve(path, PREDICTION, ready["prediction"])
+    with pytest.raises(problem):
+        job.record_sending(interrupted, path)
+    assert job.RECOVERY in capsys.readouterr().out
+    assert read_json(path)["job_id"] is None
+
+
+def test_a_refused_second_job_shows_the_recovery_steps_only_if_the_first_was_interrupted(tmp_path, ready):
+    path = tmp_path / "job.json"
+    job.reserve(path, PREDICTION, ready["prediction"])
+    assert job.already_sent_message(path) == job.RECOVERY
+    job.save_job_id(path, "abc123")
+    assert job.already_sent_message(path) != job.RECOVERY
+
+
+def test_the_readme_has_the_same_recovery_steps_as_the_terminal():
+    readme = (Path(job.__file__).parent / "README.md").read_text(encoding="utf-8")
+    assert all(line in readme for line in job.RECOVERY.splitlines())
+    assert "git add results/job.json" in readme
+
+
+def test_the_checks_run_again_after_the_prompt(monkeypatch):
+    # the prompt can stay open for hours, even past midnight
+    answers = iter(["ready", SystemExit("the prediction was not made on the same day")])
+
+    def check():
+        answer = next(answers)
+        if isinstance(answer, SystemExit):
+            raise answer
+        return answer
+
+    monkeypatch.setattr("builtins.input", lambda prompt: "ibm_fez")
+    with pytest.raises(SystemExit, match="same day"):
+        job.confirm(check, "ibm_fez")
+
+
+def test_anything_but_the_machine_name_sends_nothing(monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda prompt: "yes")
+    with pytest.raises(SystemExit, match="Not sent"):
+        job.confirm(lambda: "ready", "ibm_fez")
 
 
 def test_submitting_from_a_test_is_refused_before_anything_else_happens():
@@ -199,7 +258,7 @@ def test_a_finished_job_is_saved_and_scores_like_its_prediction(sent, simulated_
     assert "crn:" not in (sent.file.parent / "counts.json").read_text()
     measured = score(on_disk["counts"])
     assert all(r["passed"] for r in measured.values())
-    assert all(h["hit"] for h in hits(sent.prediction["score"], measured).values())
+    assert all(h["hit"] for h in hits(sent.prediction["score"], measured, TOLERANCE).values())
 
 
 def test_a_recalibration_before_the_run_is_recorded(sent, simulated_result):
@@ -209,6 +268,21 @@ def test_a_recalibration_before_the_run_is_recorded(sent, simulated_result):
 
 def test_saved_counts_are_final(sent, simulated_result):
     job.collect(FinishedJob("DONE", simulated_result), sent.file, sent.prediction, sent.circuits)
+    with pytest.raises(FileExistsError):
+        job.collect(FinishedJob("DONE", simulated_result), sent.file, sent.prediction, sent.circuits)
+
+
+def test_counts_are_saved_before_anything_else_can_fail_and_the_details_can_be_added_later(sent, simulated_result):
+    finished = FinishedJob("DONE", simulated_result)
+    finished.metrics = lambda: 1 / 0
+    with pytest.raises(ZeroDivisionError):
+        job.collect(finished, sent.file, sent.prediction, sent.circuits)
+    counts = read_json(sent.file.parent / "counts.json")["counts"]
+    assert set(counts) == {c.name for c in sent.circuits}
+
+    # another fetch adds the details, but does not read the counts again
+    saved = job.collect(FinishedJob("DONE", result=None), sent.file, sent.prediction, sent.circuits)
+    assert (saved["counts"], saved["started"]) == (counts, "2026-12-23T10:00:00Z")
     with pytest.raises(FileExistsError):
         job.collect(FinishedJob("DONE", simulated_result), sent.file, sent.prediction, sent.circuits)
 

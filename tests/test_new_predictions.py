@@ -99,6 +99,16 @@ def test_sending_is_refused_until_the_readme_lists_every_earlier_prediction(tmp_
     assert any("2026-12-27-ibm_kingston" in p for p in job.standing_problems(new))
 
 
+def test_sending_again_after_a_job_without_counts_needs_the_readme_to_name_that_job(tmp_path):
+    folder = add_prediction(tmp_path, "2026-12-28-ibm_kingston")
+    (tmp_path / "results").mkdir()
+    write_json(tmp_path / "results" / "job-abc123-no-counts.json", {"job_id": "abc123", "status": "ERROR"})
+    (tmp_path / "README.md").write_text("nothing about it")
+    assert any("abc123" in p for p in job.standing_problems(folder))
+    (tmp_path / "README.md").write_text("Job `abc123` ended without counts.")
+    assert job.standing_problems(folder) == []
+
+
 @pytest.fixture
 def two_pushed_predictions(tmp_path):
     root = tmp_path / "work"

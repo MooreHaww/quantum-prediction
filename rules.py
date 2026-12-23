@@ -43,16 +43,16 @@ def score(counts):
     return result
 
 
-def hits(predicted, measured):
-    """Compare two scores. Only the Bell sum and the Grover averages are judged."""
+def hits(predicted, measured, tolerance):
+    """Compare two scores, with the tolerances saved in the prediction. Worst items are not judged."""
     judged = {}
-    for test, tolerance in TOLERANCE.items():
+    for test, allowed in tolerance.items():
         key = "value" if test == "bell" else "average"
         difference = measured[test][key] - predicted[test][key]
         judged[test] = {
             "predicted": predicted[test][key],
             "measured": measured[test][key],
             "difference": difference,
-            "hit": abs(difference) <= tolerance + FLOAT_SLACK,
+            "hit": abs(difference) <= allowed + FLOAT_SLACK,
         }
     return judged

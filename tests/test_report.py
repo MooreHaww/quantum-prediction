@@ -3,7 +3,7 @@ import pytest
 from circuits import ITEMS
 from figures import draw_circuits, draw_histogram
 from report import headline, table
-from rules import score
+from rules import TOLERANCE, score
 
 RUN = {"backend": "ibm_kingston", "started": "2026-12-28T10:00:00Z"}
 
@@ -40,7 +40,7 @@ def test_a_miss_stands_beside_the_headline_even_with_a_good_average():
 
 
 def test_every_measured_value_in_the_table_has_its_ideal_beside_it():
-    rows = [r.split("|") for r in table(score(counts_where(3277)), score(counts_where(3482))).splitlines()]
+    rows = [r.split("|") for r in table(score(counts_where(3277)), score(counts_where(3482)), TOLERANCE).splitlines()]
     header = [c.strip() for c in rows[0]]
     ideal, measured = header.index("Ideal"), header.index("Measured")
     assert measured == ideal + 1
@@ -49,7 +49,7 @@ def test_every_measured_value_in_the_table_has_its_ideal_beside_it():
 
 
 def test_the_table_scores_averages_as_hit_or_miss_but_not_worst_items():
-    lines = table(score(counts_where(3277)), score(counts_where(3800))).splitlines()
+    lines = table(score(counts_where(3277)), score(counts_where(3800)), TOLERANCE).splitlines()
     average = next(r for r in lines if "3 qubits, average" in r)
     worst = next(r for r in lines if "3 qubits, worst" in r)
     assert "miss (-12.8 points)" in average

@@ -70,9 +70,28 @@ With an IBM Quantum account saved on the PC ([how to](docs/research.md#3-connect
 1. `python run.py predict` compares the current calibration of `ibm_kingston` and `ibm_fez`, picks one, simulates, and saves the prediction with the exact circuits. It uses no quantum computer time.
 2. Commit and push the prediction.
 3. `python run.py submit <prediction folder name>` checks everything, asks for confirmation, and sends the one real job.
-4. `python run.py fetch` saves the raw counts once the job is done, and prints the result for this README.
-5. `python run.py figures` redraws the histograms from the hardware counts.
+4. **Right after sending**, commit and push the job file. It keeps the job ID safe, and it stops another copy of this repo from sending a second job.
+
+   ```powershell
+   git add results/job.json
+   git commit -m "Record the hardware job"
+   git push
+   ```
+5. `python run.py fetch` saves the raw counts once the job is done, and prints the result for this README. Commit and push `results/`.
+6. `python run.py figures` redraws the histograms from the hardware counts.
 
 If the day passes before the job is sent, a new prediction can be made with `python run.py predict --why "the reason"`, but only while no job is pending or has returned counts. Earlier predictions stay in the repo, `predict` prints a list of them for this README, and only the newest one can be sent and scored.
 
-`submit` refuses to run if the repo has unpushed or uncommitted changes, if the prediction is from another day or has been replaced, if this README does not list the earlier predictions, if a job was already sent, or if it cannot confirm that the job would run on the free Open Plan.
+`submit` refuses to run if the repo has unpushed or uncommitted changes, if the prediction is from another day or has been replaced, if this README does not list the earlier predictions and any job that ended without counts, if IBM says the usage limit is reached, if a job was already sent, or if it cannot confirm that the job would run on the free Open Plan.
+
+### If sending is interrupted
+
+`submit` and `fetch` print these steps too:
+
+Sending was interrupted, so IBM may or may not have the job. Do not send again yet.
+
+1. Open the Workloads page on quantum.cloud.ibm.com. Wait a few minutes, reload, and look for the job.
+2. If it is there, put its ID in results/job.json in place of null, in double quotes. Then commit and push that file, and fetch.
+3. Only if it is definitely not there, delete results/job.json. Then you can submit again.
+
+If you are not sure, keep the file. Deleting it while IBM has the job allows a second one.

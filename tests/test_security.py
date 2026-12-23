@@ -202,6 +202,17 @@ def test_any_doubt_about_the_plan_refuses_the_job(service):
     assert not holds_secret(problem)
 
 
+def test_a_failed_plan_lookup_is_told_apart_from_a_paid_plan():
+    def offline():
+        raise ConnectionError(CRN)
+
+    backend = SimpleNamespace(_instance=CRN)
+    [failed] = job.plan_problems(SimpleNamespace(instances=offline, active_instance=lambda: CRN), backend)
+    [paid] = job.plan_problems(service_with([(CRN, "premium")]), backend)
+    assert "ConnectionError" in failed and "Error" not in paid
+    assert not holds_secret(failed)
+
+
 def test_a_machine_that_does_not_say_its_instance_refuses_the_job():
     assert job.plan_problems(service_with([(CRN, "open")]), SimpleNamespace()) != []
 
