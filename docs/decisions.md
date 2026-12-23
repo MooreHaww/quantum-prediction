@@ -65,6 +65,14 @@ The tolerances are judgement calls, not derived from data.
 - The transpiled circuits are saved with the prediction, and those exact circuits are sent to the hardware.
 - A missed prediction is reported in the README. It is not a project failure: section 3 decides pass or fail.
 
+### If the day passes before the job is sent
+
+- A new dated prediction may be made, but only while no job has returned counts and no job is pending. A job that ended without counts does not block it.
+- Every earlier prediction stays committed, and is never edited or deleted.
+- The README lists the earlier predictions and says why each new one was needed.
+- Only the prediction in force for the job is scored. The one in force is the newest, and only that one can be sent.
+- On the same day, a second prediction is allowed only for changing to the other machine (section 6).
+
 ### Before the first commit and push
 
 1. **Commit email.** Must be the GitHub no-reply address. Checked on 2026-12-23: this repo uses it, nothing overrides it, and there were no commits yet.

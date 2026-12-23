@@ -1,0 +1,107 @@
+"""Choosing the machine, and saving the prediction with its frozen circuits."""
+
+import json
+from datetime import datetime
+from statistics import median
+
+from qiskit import qpy
+
+from circuits import SEED, SHOTS
+from hardware import circuit_problems, simulate, transpile_for
+from ideal import ideal_problems
+from rules import TOLERANCE, score
+
+
+def calibration(backend):
+    def median_error(gate):
+        return median(p.error for p in backend.target[gate].values() if p and p.error is not None)
+
+    return {
+        "two_qubit_error": median_error("cz"),
+        "readout_error": median_error("measure"),
+        "calibrated": backend.properties().last_update_date.isoformat(),
+    }
+
+
+def choose_backend(calibrations):
+    """Lowest median two-qubit error wins. Readout error only breaks an exact tie."""
+    best = min(calibrations, key=lambda b: (calibrations[b]["two_qubit_error"], calibrations[b]["readout_error"]))
+    best_readout = min(calibrations, key=lambda b: calibrations[b]["readout_error"])
+    if calibrations[best]["readout_error"] == calibrations[best_readout]["readout_error"]:
+        return best, "best on both median two-qubit error and median readout error"
+    return best, f"the numbers disagree ({best_readout} has the better readout error), so two-qubit error decides"
+
+
+def prediction_folders(predictions):
+    """Every prediction ever made, oldest first."""
+    folders = [f.parent for f in predictions.glob("*/prediction.json")]
+    return sorted(folders, key=lambda f: datetime.fromisoformat(read_json(f / "prediction.json")["created"]))
+
+
+def new_prediction_problems(root, today, by_hand, why):
+    """A new prediction needs a new day, or another machine, and no job that is pending or has counts."""
+    problems = []
+    if (root / "results" / "counts.json").exists():
+        problems.append("a job has returned counts, so the prediction it used is final")
+    elif (root / "results" / "job.json").exists():
+        problems.append("a job is pending. Fetch it first")
+    earlier = [f.name for f in prediction_folders(root / "predictions")]
+    from_today = [name for name in earlier if name.startswith(f"{today}-")]
+    if from_today and (not by_hand or f"{today}-{by_hand}" in from_today):
+        problems.append(f"{', '.join(from_today)} was made today and is still valid")
+    if earlier and not (why and why.strip()):
+        problems.append('earlier predictions exist, so say why a new one is needed: --why "..."')
+    return problems
+
+
+def make_prediction(backend, folder, calibrations, reason, why_new=None):
+    """Check, simulate and save. Saves nothing if a check fails, and never replaces a prediction."""
+    if folder.exists():
+        raise FileExistsError(f"{folder} already holds a prediction, and predictions are never replaced")
+
+    circuits = transpile_for(backend)
+    problems = circuit_problems(circuits, backend) + ideal_problems(circuits)
+    if problems:
+        raise RuntimeError("the transpiled circuits failed their checks:\n" + "\n".join(problems))
+
+    counts = simulate(backend, circuits, SEED)
+    result = score(counts)
+    failed = [test for test, r in result.items() if not r["passed"]]
+    if failed:
+        raise RuntimeError(f"the noisy simulation missed the pass rules for: {', '.join(failed)}")
+
+    folder.mkdir(parents=True)
+    with open(folder / "circuits.qpy", "wb") as f:
+        qpy.dump(circuits, f)
+    prediction = {
+        "created": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "backend": backend.name,
+        "calibrations": calibrations,
+        "reason": reason,
+        "why_new": why_new,
+        "expected_direction": "hardware comes out worse than predicted",
+        "tolerance": TOLERANCE,
+        "shots": SHOTS,
+        "circuits": [c.name for c in circuits],
+        "score": result,
+        "counts": counts,
+    }
+    write_json(folder / "prediction.json", prediction)
+    return prediction
+
+
+def load_prediction(folder):
+    prediction = read_json(folder / "prediction.json")
+    with open(folder / "circuits.qpy", "rb") as f:
+        circuits = qpy.load(f)
+    if [c.name for c in circuits] != prediction["circuits"]:
+        raise RuntimeError(f"the circuits in {folder} are not the ones the prediction lists")
+    return prediction, circuits
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write_json(path, data):
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
