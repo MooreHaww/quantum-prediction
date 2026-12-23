@@ -7,6 +7,7 @@ import pytest
 from qiskit_ibm_runtime.fake_provider import FakeKingston
 
 import job
+from circuits import SEED
 from hardware import make_sampler
 from prediction import load_prediction, make_prediction, read_json, write_json
 from rules import TOLERANCE, hits, score
@@ -19,7 +20,7 @@ PREDICTION = Path("C:/Users/someone/project/predictions/2026-12-23-ibm_fez")
 @pytest.fixture(scope="module")
 def prediction_and_circuits(tmp_path_factory):
     folder = tmp_path_factory.mktemp("made") / "p"
-    make_prediction(FakeKingston(), folder, {}, "test")
+    make_prediction(FakeKingston(), folder, {}, "test", seeds=[SEED])
     return load_prediction(folder)
 
 

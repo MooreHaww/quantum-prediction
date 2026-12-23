@@ -28,8 +28,26 @@ def stand_in_for_ibm(tmp_path, monkeypatch):
     machines = {"ibm_kingston": FakeKingston(), "ibm_fez": FakeFez()}
     monkeypatch.setattr(run, "rehearse_all", lambda: None)
     monkeypatch.setattr(run, "ROOT", tmp_path)
+    monkeypatch.setattr(run, "PREDICTION_SEEDS", [42])  # one seed is enough here, 16 take minutes
     monkeypatch.setattr(run.job, "connect", lambda: SimpleNamespace(backend=machines.__getitem__))
     return tmp_path
+
+
+def test_a_real_prediction_uses_all_16_agreed_seeds(monkeypatch, tmp_path):
+    machines = {"ibm_kingston": FakeKingston(), "ibm_fez": FakeFez()}
+    used = []
+
+    def spy(*args, seeds, **kwargs):
+        used.extend(seeds)
+        raise InterruptedError
+
+    monkeypatch.setattr(run, "rehearse_all", lambda: None)
+    monkeypatch.setattr(run, "ROOT", tmp_path)
+    monkeypatch.setattr(run.job, "connect", lambda: SimpleNamespace(backend=machines.__getitem__))
+    monkeypatch.setattr(run, "make_prediction", spy)
+    with pytest.raises(InterruptedError):
+        run.main(["predict"])
+    assert used == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 42]
 
 
 def test_predict_then_report_for_a_finished_job(stand_in_for_ibm, capsys):

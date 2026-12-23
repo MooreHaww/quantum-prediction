@@ -16,10 +16,11 @@ from pathlib import Path
 from qiskit_ibm_runtime.fake_provider import FakeFez, FakeKingston
 
 import job
-from circuits import SHOTS
+from circuits import SEED, SHOTS
 from figures import EXAMPLES, draw_circuits, draw_histogram
 from hardware import make_sampler, read_counts, simulate, transpile_for
 from prediction import (
+    PREDICTION_SEEDS,
     calibration,
     choose_backend,
     load_prediction,
@@ -40,7 +41,7 @@ def rehearse(backend):
     """The real run's steps on a saved snapshot: check, predict, freeze, reload, run, read, judge."""
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder) / "rehearsal"
-        make_prediction(backend, folder, {backend.name: calibration(backend)}, "rehearsal")
+        make_prediction(backend, folder, {backend.name: calibration(backend)}, "rehearsal", seeds=[SEED])
         prediction, circuits = load_prediction(folder)
     result = make_sampler(backend, seed=1).run(circuits, shots=prediction["shots"]).result()
     measured = score(read_counts(result, circuits))
@@ -68,7 +69,8 @@ def predict(by_hand=None, why=None):
     if by_hand and by_hand != name:
         name, reason = by_hand, f"chosen by hand. The calibration rule would pick {name}: {reason}"
     folder = ROOT / "predictions" / f"{today}-{name}"
-    prediction = make_prediction(backends[name], folder, calibrations, reason, why)
+    print(f"\nSimulating {name} {len(PREDICTION_SEEDS)} times. This takes a few minutes.")
+    prediction = make_prediction(backends[name], folder, calibrations, reason, seeds=PREDICTION_SEEDS, why_new=why)
     print(f"\nPrediction for {name}: {reason}")
     predicted = prediction["score"]
     print(f"Bell sum {predicted['bell']['value']:.2f} (ideal 2.00)")

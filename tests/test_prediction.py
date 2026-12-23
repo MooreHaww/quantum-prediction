@@ -5,7 +5,7 @@ from qiskit_aer import AerSimulator
 from qiskit_ibm_runtime.fake_provider import FakeFez, FakeKingston
 
 import prediction
-from circuits import all_circuits
+from circuits import SEED, SHOTS, all_circuits
 from hardware import transpile_for
 from ideal import ideal_problems
 from prediction import calibration, choose_backend, load_prediction, make_prediction
@@ -39,7 +39,7 @@ def test_two_qubit_error_decides_when_the_numbers_disagree():
 @pytest.fixture(scope="module")
 def saved(tmp_path_factory):
     folder = tmp_path_factory.mktemp("predictions") / "2026-12-23-fake_kingston"
-    make_prediction(FakeKingston(), folder, {"fake_kingston": cal(0.002, 0.01)}, "test reason")
+    make_prediction(FakeKingston(), folder, {"fake_kingston": cal(0.002, 0.01)}, "test reason", seeds=[SEED])
     return folder
 
 
@@ -64,14 +64,14 @@ def test_the_frozen_circuits_come_back_exactly_as_saved(saved):
 def test_a_saved_prediction_is_never_replaced(saved):
     before = (saved / "prediction.json").read_bytes()
     with pytest.raises(FileExistsError):
-        make_prediction(FakeKingston(), saved, {}, "second try")
+        make_prediction(FakeKingston(), saved, {}, "second try", seeds=[SEED])
     assert (saved / "prediction.json").read_bytes() == before
 
 
 def test_nothing_is_saved_when_a_circuit_check_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(prediction, "transpile_for", lambda backend: all_circuits())  # not transpiled
     with pytest.raises(RuntimeError, match="fake_kingston has no"):
-        make_prediction(FakeKingston(), tmp_path / "p", {}, "")
+        make_prediction(FakeKingston(), tmp_path / "p", {}, "", seeds=[SEED])
     assert not (tmp_path / "p").exists()
 
 
@@ -82,8 +82,27 @@ def test_nothing_is_saved_when_the_noisy_simulation_fails_the_pass_rules(tmp_pat
     }
     monkeypatch.setattr(prediction, "simulate", lambda backend, circuits, seed: coin_tosses)
     with pytest.raises(RuntimeError, match="noisy simulation"):
-        make_prediction(FakeKingston(), tmp_path / "p", {}, "")
+        make_prediction(FakeKingston(), tmp_path / "p", {}, "", seeds=[SEED])
     assert not (tmp_path / "p").exists()
+
+
+def test_a_prediction_is_the_average_of_one_simulation_per_seed(tmp_path, monkeypatch):
+    good = {1: 3500, 2: 3601}  # shots that find the right answer, for each seed
+
+    def simulated(backend, circuits, seed):
+        wrong = {"bell-zz": "01", "bell-xx": "01"}
+        right = {c.name: c.name.removeprefix("grover-") if "grover" in c.name else "00" for c in circuits}
+        return {n: {r: good[seed], wrong.get(n, "0" * len(r) if "1" in r else "1" * len(r)): SHOTS - good[seed]}
+                for n, r in right.items()}
+
+    monkeypatch.setattr(prediction, "simulate", simulated)
+    made = make_prediction(FakeKingston(), tmp_path / "p", {}, "", seeds=[1, 2])
+    assert made["seeds"] == [1, 2]
+    assert made["counts"]["grover-110"] == {"110": 3550.5, "000": 545.5}
+    # still 4,096 shots in the pass rule, so averaging does not make it easier to pass
+    average = 3550.5 / SHOTS
+    assert made["score"]["grover-3"]["average"] == pytest.approx(average)
+    assert made["score"]["grover-3"]["stderr"] == pytest.approx((average * (1 - average) / 4096) ** 0.5)
 
 
 def test_simulating_never_hands_the_machine_itself_to_the_sampler(monkeypatch):

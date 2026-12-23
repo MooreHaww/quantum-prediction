@@ -65,6 +65,15 @@ The tolerances are judgement calls, not derived from data.
 - The transpiled circuits are saved with the prediction, and those exact circuits are sent to the hardware.
 - A missed prediction is reported in the README. It is not a project failure: section 3 decides pass or fail.
 
+### Each prediction is an average over 16 seeds
+
+The noisy simulation is run once for each of 16 fixed seeds: 0 to 11, 13, 14, 15 and 42. The prediction is the average of the 16 sets of counts.
+
+- **Changed on 2026-12-23**, before any prediction or hardware result existed. Until then, a prediction was one simulation with seed 42.
+- **Reason:** one seed adds luck. On the `ibm_kingston` snapshot, the 3-qubit average ranged from 85.7% to 87.1% over these 16 seeds, and seed 42 happened to give the highest, about 0.9 points above their mean. Hardware is expected to come out worse than predicted, so a high prediction leans towards a miss.
+- **Unchanged:** the tolerances and the pass rules. The counts are averaged, not added up, so the 3 standard errors are still those of 4,096 shots.
+- Rehearsals use one seed, because they test the steps and their result is not kept.
+
 ### If the day passes before the job is sent
 
 - A new dated prediction may be made, but only while no job has returned counts and no job is pending. A job that ended without counts does not block it.

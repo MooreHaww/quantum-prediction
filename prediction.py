@@ -6,11 +6,13 @@ from statistics import median
 
 from qiskit import qpy
 
-from circuits import SEED, SHOTS
+from circuits import SHOTS
 from hardware import circuit_problems, simulate, transpile_for
 from ideal import ideal_problems
 from private import holds_secret
 from rules import TOLERANCE, score
+
+PREDICTION_SEEDS = [*range(12), 13, 14, 15, 42]  # fixed before any prediction (docs/decisions.md, section 4)
 
 
 def calibration(backend):
@@ -57,7 +59,16 @@ def new_prediction_problems(root, today, by_hand, why):
     return problems
 
 
-def make_prediction(backend, folder, calibrations, reason, why_new=None):
+def average_counts(runs):
+    """Averaged, not added up, so the pass rule still sees 4,096 shots per circuit."""
+    return {
+        name: {item: sum(run[name].get(item, 0) for run in runs) / len(runs)
+               for item in dict.fromkeys(i for run in runs for i in run[name])}
+        for name in runs[0]
+    }
+
+
+def make_prediction(backend, folder, calibrations, reason, seeds, why_new=None):
     """Check, simulate and save. Saves nothing if a check fails, and never replaces a prediction."""
     if folder.exists():
         raise FileExistsError(f"{folder} already holds a prediction, and predictions are never replaced")
@@ -67,7 +78,7 @@ def make_prediction(backend, folder, calibrations, reason, why_new=None):
     if problems:
         raise RuntimeError("the transpiled circuits failed their checks:\n" + "\n".join(problems))
 
-    counts = simulate(backend, circuits, SEED)
+    counts = average_counts([simulate(backend, circuits, seed) for seed in seeds])
     result = score(counts)
     failed = [test for test, r in result.items() if not r["passed"]]
     if failed:
@@ -85,6 +96,7 @@ def make_prediction(backend, folder, calibrations, reason, why_new=None):
         "expected_direction": "hardware comes out worse than predicted",
         "tolerance": TOLERANCE,
         "shots": SHOTS,
+        "seeds": seeds,
         "circuits": [c.name for c in circuits],
         "score": result,
         "counts": counts,
