@@ -40,7 +40,7 @@ Searching for `110`, with two rounds:
 
 Qubit 0 is the rightmost digit of an item.
 
-These diagrams show the circuits before they are fitted to the machine. On Tuna-9, each 3-qubit circuit becomes 39 two-qubit gates and about 140 one-qubit gates: the three-qubit gates have to be split up, and no three of its qubits are all connected to each other. The exact text of all 14 circuits, as it is sent, is committed together with the prediction and will be linked here.
+These diagrams show the circuits before they are fitted to the machine. On Tuna-9, each 3-qubit circuit becomes 39 two-qubit gates and about 140 one-qubit gates: the three-qubit gates have to be split up, and no three of its qubits are all connected to each other. The [exact text of all 14 circuits](predictions/2026-12-31-Tuna-9), as it is sent to Tuna-9, is committed with the prediction. For the two examples: [`10`](predictions/2026-12-31-Tuna-9/grover-10.cq) and [`110`](predictions/2026-12-31-Tuna-9/grover-110.cq).
 
 ## What passing means
 
