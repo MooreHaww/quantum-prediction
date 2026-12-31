@@ -69,6 +69,12 @@ def test_predict_then_report_for_a_finished_job(stand_in_for_ibm, capsys):
     assert "One run on `ibm_kingston` on 2026-12-28" in text
     assert "hit (+0.0 points)" in text
     assert "calibration changed" in text
+    assert "Fewer than" not in text
+
+    fewer = prediction["counts"] | {"bell-xx": {"00": 250, "11": 249}}
+    write_json(root / "results" / "counts.json", saved | {"calibration_changed": True, "counts": fewer})
+    run.main(["report"])
+    assert "**Fewer than 4,096 shots:** `bell-xx` (499)." in capsys.readouterr().out
 
 
 def test_the_tolerances_saved_with_the_prediction_decide_even_if_the_rules_change_later(stand_in_for_ibm, capsys):

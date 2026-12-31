@@ -111,14 +111,29 @@ def test_fewer_shots_are_scored_with_their_own_larger_error():
 
 
 @pytest.mark.parametrize(
-    "size, item, found, other, found_in_500", [("grover-2", "10", 2171, "11", 270), ("grover-3", "110", 1720, "111", 215)]
+    "size, item, found, other, found_in_1000", [("grover-2", "10", 2171, "11", 540), ("grover-3", "110", 1640, "111", 420)]
 )
-def test_every_item_must_beat_the_limit_not_only_the_one_found_least_often(size, item, found, other, found_in_500):
-    # 3 qubits: 42% of 4,096 shots leaves 39.7% after 3 standard errors, but 43% of 500 shots leaves only 36.4%
+def test_every_item_must_beat_the_limit_not_only_the_one_found_least_often(size, item, found, other, found_in_1000):
+    # 3 qubits: 40% of 4,096 shots leaves 37.7% after 3 standard errors, but 42% of 1,000 shots leaves only 37.3%
     counts = counts_for(**{f"item_{item}": found})
     assert score(counts)[size]["passed"]
-    counts[f"grover-{other}"] = {other: found_in_500, item: 500 - found_in_500}
+    counts[f"grover-{other}"] = {other: found_in_1000, item: 1000 - found_in_1000}
     result = score(counts)[size]
     assert not result["passed"]
-    assert (result["worst_item"], result["worst"]) == (other, found_in_500 / 500)
+    assert (result["worst_item"], result["worst"]) == (other, found_in_1000 / 1000)
     assert result["worst"] - 3 * result["stderr"] < result["limit"]
+
+
+@pytest.mark.parametrize(
+    "test, circuit, right", [("bell", "bell-xx", "11"), ("grover-2", "grover-01", "01"), ("grover-3", "grover-101", "101")]
+)
+def test_a_circuit_with_fewer_than_1000_shots_cannot_pass_in_any_test(test, circuit, right):
+    counts = counts_for()
+    normal = score(counts)
+    counts[circuit] = {right: 999}  # every shot is right, so the 3 standard errors alone would let it pass
+    result = score(counts)
+    assert result[test]["passed"] is False and result[test]["too_few_shots"] == {circuit: 999}
+    assert set(result[test]) == set(normal[test])  # all its numbers are still there to be shown
+    assert [name for name in normal if result[name]["passed"]] == [name for name in normal if name != test]
+    counts[circuit] = {right: 1000}
+    assert score(counts)[test]["passed"] and score(counts)[test]["too_few_shots"] == {}

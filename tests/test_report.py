@@ -4,7 +4,7 @@ import pytest
 
 from circuits import ITEMS
 from figures import draw_circuits, draw_histogram
-from report import headline, incomplete_text, jobs_table, looks_text, table, tuna_headline
+from report import headline, incomplete_text, jobs_table, looks_text, shots_text, table, tuna_headline
 from rules import TOLERANCE, score
 
 RUN = {"backend": "ibm_kingston", "started": "2026-12-28T10:00:00Z"}
@@ -42,10 +42,10 @@ def test_a_miss_stands_beside_the_headline_even_with_a_good_average():
 
 
 def test_both_headlines_and_both_documents_give_the_pass_rule_in_the_same_words():
-    rule = "minus 3 of its own standard errors, must be above"
+    rule = ("at least 1,000 shots", "minus 3 of its own standard errors, must be above")
     headlines = [headline(score(counts_where(3277)), score(counts_where(3482)), RUN), text_for(counts_where(2294))]
     documents = [Path(name).read_text(encoding="utf-8") for name in ("README.md", "docs/decisions.md")]
-    assert [rule in text for text in headlines + documents] == [True] * 4
+    assert [all(words in text for words in rule) for text in headlines + documents] == [True] * 4
 
 
 def test_every_measured_value_in_the_table_has_its_ideal_beside_it():
@@ -104,7 +104,8 @@ def test_the_tuna_headline_is_the_agreed_sentence_with_a_link_to_the_prediction(
         "[predicted before the run](../../commit/abc1234): 40.0% to 70.0%)."
     ) in text
     assert "**Beats the classical limit:** yes" in text
-    assert "every one of the 8 items, minus 3 of its own standard errors, must be above 37.5%" in text
+    assert ("every one of the 8 items needs at least 1,000 shots and, minus 3 of its own standard errors, "
+            "must be above 37.5%.") in text
     assert "**Inside the predicted range:** yes, 4.0 points below the best guess of 60.0%" in text
 
 
@@ -129,10 +130,35 @@ def test_what_decides_the_classical_limit_is_given_with_its_number():
     assert "By that measure, the worst item is `111`: found 37.5% of the time, which leaves 35.2%." in text
 
 
-def test_an_item_with_too_few_shots_decides_even_if_it_was_found_more_often_than_the_others():
-    text = text_for(counts_where(1720) | {"grover-111": {"111": 215, "000": 285}})
+def test_an_item_with_fewer_shots_decides_even_if_it_was_found_more_often_than_the_others():
+    text = text_for(counts_where(1640) | {"grover-111": {"111": 420, "000": 580}})
     assert "**Beats the classical limit:** no." in text
-    assert "By that measure, the worst item is `111`: found 43.0% of the time, which leaves 36.4%." in text
+    assert "By that measure, the worst item is `111`: found 42.0% of the time, which leaves 37.3%." in text
+    assert "Too few shots" not in text  # 1,000 is enough
+
+
+def test_too_few_shots_are_given_as_the_reason_even_if_every_item_is_above_the_limit():
+    text = text_for(counts_where(2294) | {"grover-110": {"110": 1}, "grover-111": {"111": 999}})
+    assert "**Beats the classical limit:** no." in text
+    assert "which leaves 53.7%. Too few shots: `grover-110` (1), `grover-111` (999)." in text
+
+
+def test_every_circuit_with_fewer_shots_than_asked_for_is_named_with_its_number():
+    counts = counts_where(2294)
+    asked = {"circuits": list(counts), "shots": 4096}
+    assert shots_text(asked, counts) == ""
+    counts["grover-111"] = {"111": 3000, "1-1": 1095}  # shots that can't be read did come back
+    assert shots_text(asked, counts) == "**Fewer than 4,096 shots:** `grover-111` (4,095)."
+    del counts["grover-01"]
+    assert shots_text(asked, counts) == "**Fewer than 4,096 shots:** `grover-01` (0), `grover-111` (4,095)."
+    counts["bell-xx"] = {"00": 500, "11": 499}
+    text = shots_text(asked, counts)
+    assert text.startswith("**Fewer than 4,096 shots:** `bell-xx` (999), `grover-01` (0), `grover-111` (4,095). ")
+    assert "With fewer than 1,000 in one of its circuits, a test can't pass ([the rule](" in text
+
+    link = "docs/decisions.md#noisy-simulation-and-hardware-must-beat-the-limit"
+    heading = "### Noisy simulation and hardware: must beat the limit\n"
+    assert link in text and heading in Path("docs/decisions.md").read_text(encoding="utf-8")
 
 
 def test_the_small_line_has_the_date_the_qubits_and_what_best_classical_means():

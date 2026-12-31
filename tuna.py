@@ -30,7 +30,17 @@ from noise import CASES, HOURS, Machine, best_row, newest, numbers, read_dashboa
 from prediction import PREDICTION_SEEDS, new_prediction_problems, prediction_folders
 from private import read_json, run_masked, write_json
 from qi import LOG_IN, add_jobs, final_counts, free_to_send, never_went_out, pending
-from report import as_predicted, incomplete_text, jobs_table, looks_text, percent, prediction_list, table, tuna_headline
+from report import (
+    as_predicted,
+    incomplete_text,
+    jobs_table,
+    looks_text,
+    percent,
+    prediction_list,
+    shots_text,
+    table,
+    tuna_headline,
+)
 from rules import TOLERANCE, score
 
 ROOT = Path(__file__).parent
@@ -372,6 +382,7 @@ def report(root):
     return "\n\n".join(filter(None, [
         tuna_headline(measured, prediction, prediction_commit(folder), run),
         table(measured, prediction["score"], prediction["tolerance"]),
+        shots_text(prediction, run["counts"]),
         incomplete_text(measured, plan),
         low and f"The prediction said before the run that its low end misses the pass rule for {low}.",
         looks_text(read_json(results / "looks.json")),

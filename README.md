@@ -52,7 +52,7 @@ These diagrams show the circuits before they are fitted to the machine. On Tuna-
 
 A test passes if the result, minus 3 standard errors, is above the limit. Grover has one result for each item, and every item, minus 3 of its own standard errors, must be above the limit. So a good average cannot rescue a bad item. In this README, the worst item is the one with the least left after subtracting its 3 standard errors.
 
-A standard error says how much a result typically shifts by luck alone. It is larger with fewer shots, so an item that gets fewer shots has to be found more often to pass.
+A standard error says how much a result typically shifts by luck alone. It is larger with fewer shots, so an item that gets fewer shots has to be found more often to pass. With only a few shots it says little, so every circuit also needs at least 1,000 shots. With fewer, its test can't pass.
 
 Passing does not mean matching the ideal. Counts are raw, with no error correction or suppression.
 
@@ -225,6 +225,8 @@ The login is saved in the `.quantuminspire` folder in your own home folder, neve
 **If some circuits return no counts,** `fetch` says which ones may be sent again: only those whose job is confirmed failed or cancelled, on the same day, after a new last look. Commit and push `results/`, then run the same `submit` command. If the day ends first, a test with a missing circuit is incomplete and gets no verdict.
 
 **If a job is "completed" but gives no counts,** its circuit is not sent again. Run `fetch` again later, because it still saves counts that come late. If none come, the test stays incomplete, and the result in this README says why.
+
+**If a circuit returns fewer than 4,096 shots,** its counts are final, and it is not sent again. The result in this README names it with its number of shots. With fewer than 1,000, its test can't pass.
 
 ### If sending to Tuna-9 is interrupted
 

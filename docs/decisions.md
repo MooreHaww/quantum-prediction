@@ -2,7 +2,7 @@
 
 Agreed on 2026-12-23. The facts behind these decisions, with sources, are in [research.md](research.md).
 
-**Changed on 2026-12-31:** the hardware run moves from IBM to Tuna-9. Section 7 says what that changes in sections 2 and 4 to 6, and why. On the same day, the pass rule in section 3 became stricter: every item must beat the limit, not only the one found least often. Section 1 stays as it is.
+**Changed on 2026-12-31:** the hardware run moves from IBM to Tuna-9. Section 7 says what that changes in sections 2 and 4 to 6, and why. On the same day, the pass rule in section 3 became stricter: every item must beat the limit, not only the one found least often, and every circuit needs at least 1,000 shots. Section 1 stays as it is.
 
 **What cannot change**
 - The pass criteria are fixed and committed before the hardware run. If the hardware misses one, the README says so and the criterion stays.
@@ -39,7 +39,7 @@ Agreed on 2026-12-23. The facts behind these decisions, with sources, are in [re
 
 ### Noisy simulation and hardware: must beat the limit
 
-A test passes if **the result, minus 3 standard errors, is above the limit**. Grover has one result for each item, and **every item, minus 3 of its own standard errors, must be above the limit**.
+A test passes if **the result, minus 3 standard errors, is above the limit**. Grover has one result for each item, and **every item, minus 3 of its own standard errors, must be above the limit**. In every test, **each circuit needs at least 1,000 shots**. With fewer, it can't count as passing, so its test can't pass.
 
 | Test | Limit | Needed at 4,096 shots, at most |
 |---|---|---|
@@ -50,6 +50,8 @@ A test passes if **the result, minus 3 standard errors, is above the limit**. Gr
 - The average is reported but cannot rescue a bad item.
 - The worst item is the one with the least left after subtracting its 3 standard errors. If that one passes, they all do.
 - **Changed on 2026-12-31**, before any prediction or hardware result existed. Until then, only the item found least often had to be above the limit. **Reason:** Tuna-9 could return fewer shots for some circuits. An item found more often, but in far fewer shots, could then miss the limit while the test still passed. If all items have the same number of shots, both rules give the same verdict.
+- **Added on 2026-12-31**, also before any prediction or hardware result existed: the minimum of 1,000 shots. **Reason:** with only a few shots, the standard error says little. For one hit in one shot it is 0, so that would have counted as beating the limit. The number 1,000 is a judgement call, not derived from data.
+- If every circuit of a test returned counts, but one has too few shots, the test is missed, not incomplete, because those counts are final. They are still saved and shown, the circuit is not sent again (section 7), and the prediction is still scored.
 - Raw counts only. Nothing is corrected afterwards.
 - The same rule applies to noisy simulation and hardware. If the noisy simulation fails, the hardware job is not sent.
 - The README always shows the ideal value next to each measured value, so a pass is never read as matching the ideal.
@@ -103,7 +105,7 @@ The noisy simulation is run once for each of 16 fixed seeds: 0 to 11, 13, 14, 15
 > On a real IBM quantum computer, 3-qubit Grover found the marked item **X%** of the time, averaged over all 8 items (ideal 94.5%, best classical 37.5%, predicted Y%).
 
 - The choice is fixed. A disappointing result does not move the headline to another number.
-- The verdict sits beside it: passed if every item beats the limit (section 3), otherwise missed.
+- The verdict sits beside it: passed or missed, by the rule in section 3.
 - It is always the hardware number. Until the job has run, the README says "hardware result pending".
 - The line under it names the backend and run date, since this is one run on one machine. It also explains that "best classical" means two oracle calls plus a final guess, and that we build the answer into the oracle.
 
@@ -168,7 +170,7 @@ Once counts come back, that result is final, however bad it is. Resubmitting is 
 Agreed on 2026-12-31, before any prediction or hardware result existed. The facts, with sources, are in [quantum-inspire.md](quantum-inspire.md).
 
 - **Changed:** the run moves from IBM to Tuna-9, a 9-qubit machine built by QuTech in Delft and offered through Quantum Inspire. **Reason:** the IBM account asks for a payment card.
-- **Changed:** every item must beat the limit, not only the one found least often. Section 3 has the rule and the reason.
+- **Changed:** every item must beat the limit, not only the one found least often, and every circuit needs at least 1,000 shots. Section 3 has both rules, with the reasons.
 - **Unchanged:** what each test must prove, the limits, the 3 standard errors, 4,096 shots per circuit, raw counts, the 16 seeds, one prediction per day, and the tolerances for Bell (0.10) and 2 qubits (5 points).
 - The IBM code and its commands stay in the repo. The Tuna-9 run has its own command, `tuna.py`.
 
@@ -213,7 +215,7 @@ Agreed on 2026-12-31, before any prediction or hardware result existed. The fact
 - One confirmation sends all three, back to back. Every ID is saved before anything is queued.
 - If sending is cut off, the next `submit` goes on with the jobs that never went out, after a new last look. No command of this project cancels a job.
 - Only one command with the login can run at a time. Two could overwrite each other's job IDs, and then send a circuit twice.
-- A circuit that returns counts is final, even with fewer than 4,096 shots.
+- A circuit that returns counts is final, even with fewer than 4,096 shots. The result names each such circuit with its number of shots. With fewer than 1,000, its test can't pass (section 3).
 - Shots that can't be read stay in the raw counts and count as wrong.
 - Only a circuit without counts may be sent again, and only after its earlier job is confirmed failed or cancelled, never while that job is waiting or running. It is the same saved circuit, on the same day, after a new last look.
 - If a job is "completed" but holds no counts, its circuit is not sent again. `fetch` still saves its counts if they come late. If none come, the test stays incomplete, and the README says why. As in section 4, such a job does not block a prediction on a later day. **Reason:** running a completed job again could look like a second try.
@@ -225,11 +227,12 @@ Agreed on 2026-12-31, before any prediction or hardware result existed. The fact
 
 > On Tuna-9, a real 9-qubit quantum computer built by QuTech in Delft, 3-qubit Grover found the marked item **X%** of the time, averaged over all 8 items (ideal 94.5%, best classical 37.5%, predicted before the run: A% to B%).
 >
-> **Beats the classical limit:** yes or no. What decides it: every one of the 8 items, minus 3 of its own standard errors, must be above 37.5%. By that measure, the worst item is `abc`: found W% of the time, which leaves V%.
+> **Beats the classical limit:** yes or no. What decides it: every one of the 8 items needs at least 1,000 shots and, minus 3 of its own standard errors, must be above 37.5%. By that measure, the worst item is `abc`: found W% of the time, which leaves V%.
 >
 > **Inside the predicted range:** yes or no, D points above or below the best guess of G%.
 
 - "Predicted before the run" links to the commit that holds the prediction.
+- If any of the 8 items has fewer than 1,000 shots, the second line also names its circuit, with its number of shots.
 - A smaller line under it gives the date, the three qubits, that it ran through Quantum Inspire, and what "best classical" means.
 - As in section 5, the headline never moves to another number. If the 3-qubit test is incomplete, it says so instead of giving a number.
 

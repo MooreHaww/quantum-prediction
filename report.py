@@ -3,7 +3,7 @@
 from circuits import ideal_success
 from prediction import prediction_folders, read_json
 from qi import never_went_out
-from rules import hits
+from rules import MIN_SHOTS, hits
 
 BEST_CLASSICAL = (
     "\"Best classical\" means two oracle calls plus a final guess. "
@@ -15,13 +15,19 @@ def percent(x):
     return f"{100 * x:.1f}%"
 
 
+def with_shots(circuits):
+    return ", ".join(f"`{name}` ({shots:,})" for name, shots in circuits.items())
+
+
 def what_decides(grover):
     """The pass rule in the same words as docs/decisions.md and the README, with the numbers that decide."""
-    return (
-        "What decides it: every one of the 8 items, minus 3 of its own standard errors, must be above "
-        f"{percent(grover['limit'])}. By that measure, the worst item is `{grover['worst_item']}`: found "
+    text = (
+        f"What decides it: every one of the 8 items needs at least {MIN_SHOTS:,} shots and, minus 3 of its own standard "
+        f"errors, must be above {percent(grover['limit'])}. By that measure, the worst item is `{grover['worst_item']}`: found "
         f"{percent(grover['worst'])} of the time, which leaves {percent(grover['worst'] - 3 * grover['stderr'])}."
     )
+    too_few = with_shots(grover["too_few_shots"])
+    return f"{text} Too few shots: {too_few}." if too_few else text
 
 
 def headline(measured, predicted, run):
@@ -97,6 +103,21 @@ def table(measured, predicted, tolerance):
         row(f"Grover, {n} qubits, worst item{worst}", percent(p["ideal"]), found(test, "worst", percent),
             percent(p["limit"]), outcome(test), percent(p["worst"]), "not scored")
     return "\n".join(rows)
+
+
+def shots_text(prediction, counts):
+    """Every circuit that returned fewer shots than were asked for, with its number. Empty if there is none."""
+    returned = {name: sum(counts.get(name, {}).values()) for name in prediction["circuits"]}
+    fewer = {name: shots for name, shots in returned.items() if shots < prediction["shots"]}
+    if not fewer:
+        return ""
+    text = f"**Fewer than {prediction['shots']:,} shots:** {with_shots(fewer)}."
+    if any(0 < shots < MIN_SHOTS for shots in fewer.values()):
+        text += (
+            f" With fewer than {MIN_SHOTS:,} in one of its circuits, a test can't pass "
+            "([the rule](docs/decisions.md#noisy-simulation-and-hardware-must-beat-the-limit))."
+        )
+    return text
 
 
 def incomplete_text(measured, plan):

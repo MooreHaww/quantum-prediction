@@ -30,7 +30,7 @@ from prediction import (
     read_json,
 )
 from private import run_masked
-from report import headline, percent, prediction_list, table
+from report import headline, percent, prediction_list, shots_text, table
 from rules import score
 
 ROOT = Path(__file__).parent
@@ -104,6 +104,8 @@ def report():
     measured = score(saved["counts"])
     print(headline(measured, prediction["score"], saved))
     print(f"\n{table(measured, prediction['score'], prediction['tolerance'])}\n")
+    if fewer := shots_text(prediction, saved["counts"]):
+        print(f"{fewer}\n")
     if len(prediction_folders(ROOT / "predictions")) > 1:
         print(f"Every prediction made:\n\n{prediction_list(ROOT / 'predictions', record['prediction'])}\n")
     print(f"Job `{saved['job_id']}`, {SHOTS} shots per circuit, {saved['usage_seconds']} s of QPU time.")

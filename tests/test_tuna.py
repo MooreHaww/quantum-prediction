@@ -583,6 +583,23 @@ def test_the_report_says_why_a_test_is_incomplete_if_a_completed_job_gave_no_cou
     assert "**Why the 3-qubit Grover test is incomplete:**" in text
 
 
+def test_a_circuit_with_fewer_shots_is_saved_and_named_with_its_number_but_not_sent_again(ready, perfect):
+    file = tuna.plan_jobs(ready.root, ready.folder, 6, 4096, NAMES)
+    plan, few = read_json(file), {"bell-xx": {"00": 250, "11": 249}, "grover-110": {"110": 3000}}
+    for job in went_out(plan):
+        job["counts"] = few.get(job["circuit"], perfect[job["circuit"]])
+    write_json(file, plan)
+    write_json(ready.root / "results" / "looks.json", [{"go": True}])
+    tuna.save_counts(ready.root)
+    saved = read_json(ready.root / "results" / "counts.json")["counts"]
+    assert {name: saved[name] for name in few} == few
+    text = tuna.report(ready.root)
+    assert "**Fewer than 4,096 shots:** `bell-xx` (499), `grover-110` (3,000)." in text
+    assert "| Bell, sum of the two correlation scores | 2.00 | 2.00 | 1.00 | **missed** |" in text
+    with pytest.raises(SystemExit, match="Nothing to send"):
+        tuna.names_to_send(plan, ready.folder.name, NAMES)
+
+
 # 7. the login
 
 
