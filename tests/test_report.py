@@ -2,7 +2,7 @@ import pytest
 
 from circuits import ITEMS
 from figures import draw_circuits, draw_histogram
-from report import headline, table
+from report import headline, jobs_table, looks_text, table, tuna_headline
 from rules import TOLERANCE, score
 
 RUN = {"backend": "ibm_kingston", "started": "2026-12-28T10:00:00Z"}
@@ -72,3 +72,114 @@ def test_histogram_shows_ideal_and_measured_side_by_side(tmp_path, item):
 def test_circuit_diagrams_are_drawn_for_both_examples(tmp_path):
     draw_circuits(tmp_path)
     assert sorted(f.name for f in tmp_path.iterdir()) == ["circuit-10.png", "circuit-110.png"]
+
+
+# the run on Tuna-9: the 3-qubit prediction is a range, and a test can be incomplete
+
+TUNA_RUN = {"backend": "Tuna-9", "started": "2027-01-02T10:00:00+00:00"}
+
+
+def predicted_range(low, high, best_guess=2458):  # 2458 of 4,096 shots is 60.0%
+    return {"score": score(counts_where(best_guess)), "tolerance": TOLERANCE | {"grover-3": [low, high]}, "qubits": [4, 2, 5]}
+
+
+def text_for(counts, low=0.4, high=0.7):
+    return tuna_headline(score(counts), predicted_range(low, high), "abc1234", TUNA_RUN)
+
+
+def test_the_tuna_headline_is_the_agreed_sentence_with_a_link_to_the_prediction():
+    text = text_for(counts_where(2294))
+    assert (
+        "> On Tuna-9, a real 9-qubit quantum computer built by QuTech in Delft, 3-qubit Grover found the marked item "
+        "**56.0%** of the time, averaged over all 8 items (ideal 94.5%, best classical 37.5%, "
+        "[predicted before the run](../../commit/abc1234): 40.0% to 70.0%)."
+    ) in text
+    assert "**Beats the classical limit:** yes" in text
+    assert "the worst of the 8 items, minus 3 standard errors, must be above 37.5%" in text
+    assert "**Inside the predicted range:** yes, 4.0 points below the best guess of 60.0%" in text
+
+
+@pytest.mark.parametrize(
+    "counts, limits, beats, inside",
+    [
+        (counts_where(2294), (0.6, 0.7), "yes", "no"),
+        (counts_where(2294, worst_111=1536), (0.4, 0.7), "no", "yes"),
+        (counts_where(3000), (0.4, 0.7), "yes", "no"),
+        (counts_where(1000), (0.4, 0.7), "no", "no"),
+    ],
+    ids=["below the range", "one bad item", "above the range", "both missed"],
+)
+def test_the_two_verdicts_are_independent(counts, limits, beats, inside):
+    text = text_for(counts, *limits)
+    assert f"**Beats the classical limit:** {beats}." in text
+    assert f"**Inside the predicted range:** {inside}, " in text
+
+
+def test_what_decides_the_classical_limit_is_given_with_its_number():
+    text = text_for(counts_where(2294, worst_111=1536))
+    assert "The worst item, `111`, was found 37.5% of the time, which leaves 35.2%" in text
+
+
+def test_the_small_line_has_the_date_the_qubits_and_what_best_classical_means():
+    last = text_for(counts_where(2294)).splitlines()[-1]
+    assert last.startswith("<sub>") and last.endswith("</sub>")
+    for part in ("2027-01-02", "qubits 4, 2 and 5", "Quantum Inspire", "two oracle calls plus a final guess",
+                 "not a practical speedup", "build the answer into the oracle"):
+        assert part in last
+
+
+def test_an_incomplete_3_qubit_test_says_so_instead_of_giving_a_number():
+    counts = counts_where(2294)
+    del counts["grover-110"]
+    text = text_for(counts)
+    assert "the 3-qubit Grover test is **incomplete**: `grover-110` returned no counts" in text
+    assert "40.0% to 70.0%" in text and "abc1234" in text
+    assert "found the marked item" not in text and "yes" not in text and " no." not in text
+    assert "2027-01-02" in text
+
+
+def test_the_table_shows_the_range_and_the_best_guess():
+    prediction = predicted_range(0.4, 0.7)
+    lines = table(score(counts_where(2294)), prediction["score"], prediction["tolerance"]).splitlines()
+    average = next(r for r in lines if "3 qubits, average" in r)
+    assert "40.0% to 70.0%, best guess 60.0%" in average and "hit (-4.0 points)" in average
+    assert "hit (+0.0 points)" in next(r for r in lines if "2 qubits, average" in r)
+
+
+def test_the_table_gives_no_verdict_on_an_incomplete_test_but_does_on_the_others():
+    counts = counts_where(2294)
+    del counts["grover-110"], counts["bell-xx"]
+    prediction = predicted_range(0.4, 0.7)
+    text = table(score(counts), prediction["score"], prediction["tolerance"])
+    rows = [[c.strip() for c in r.split("|")] for r in text.splitlines()[2:]]
+    assert len(rows) == 5
+    for name, ideal, measured, limit, result, guess, hit in (r[1:8] for r in rows):
+        assert ideal and guess
+        if "2 qubits" in name:
+            assert result in ("**passed**", "-") and "incomplete" not in measured
+        else:
+            assert measured == "incomplete" and result in ("no verdict", "-") and hit in ("no verdict", "not scored")
+
+
+def test_every_look_that_made_us_wait_is_counted():
+    looks = [{"go": False}, {"go": False}, {"go": True}]
+    assert "3 times" in looks_text(looks) and "waited 2 times" in looks_text(looks)
+    assert "looks.json" in looks_text(looks)
+    assert "checked 1 time," in looks_text([{"go": True}]) and "waited 0 times" in looks_text([{"go": True}])
+
+
+def sent(number, names, counts=True):
+    result = {"status": "completed", "counts": {"00": 1}} if counts else {"status": "failed", "counts": None}
+    batch = {"id": number, "status": "finished", "sent": f"2027-01-02T10:0{number - 501}:00+00:00"}
+    return batch | {"jobs": [{"circuit": n} | result for n in names]}
+
+
+def test_every_job_is_listed_and_the_extra_ones_are_marked():
+    never_sent = sent(503, ["grover-11"], counts=False) | {"sent": None}
+    cut_off = sent(505, ["grover-11"], counts=False) | {"status": "planned"}  # queueing it never arrived
+    lines = jobs_table([{"batches": [sent(501, ["bell-zz", "bell-xx"]), sent(502, ["grover-110"], counts=False), never_sent,
+                                     sent(504, ["grover-110"]), cut_off]}]).splitlines()[2:]
+    assert len(lines) == 3
+    assert "501" in lines[0] and "2 of 2" in lines[0] and "extra" not in lines[0]
+    assert "502" in lines[1] and "0 of 1 (failed)" in lines[1] and "extra" not in lines[1]
+    assert "504" in lines[2] and "`grover-110`" in lines[2] and "extra" in lines[2] and "2027-01-02 10:03" in lines[2]

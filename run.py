@@ -93,7 +93,7 @@ def figures():
         backend = FakeKingston()
         circuits = [c for c in transpile_for(backend) if c.name in [f"grover-{i}" for i in EXAMPLES]]
         counts, label, source = simulate(backend, circuits, seed=1), "Simulated", "simulated noise, not hardware"
-    for item in EXAMPLES:
+    for item in [item for item in EXAMPLES if f"grover-{item}" in counts]:
         draw_histogram(item, counts[f"grover-{item}"], label, source, images / f"histogram-{item}.png")
 
 

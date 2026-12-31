@@ -56,11 +56,11 @@ def ideal_problems(circuits):
     return problems
 
 
-def sampled_ok(name, counts, theory):
+def sampled_ok(name, counts, theory, shots=SHOTS):
     if name.startswith("bell"):
         only_matching = set(counts) <= {"00", "11"}
-        return only_matching and abs(counts.get("00", 0) / SHOTS - 0.5) <= BELL_SPLIT_TOLERANCE
+        return only_matching and abs(counts.get("00", 0) / shots - 0.5) <= BELL_SPLIT_TOLERANCE
     marked = name.removeprefix("grover-")
     if len(marked) == 2:
-        return counts == {marked: SHOTS}
-    return abs(counts.get(marked, 0) / SHOTS - theory[marked]) <= GROVER_3_TOLERANCE
+        return counts == {marked: shots}
+    return abs(counts.get(marked, 0) / shots - theory[marked]) <= GROVER_3_TOLERANCE

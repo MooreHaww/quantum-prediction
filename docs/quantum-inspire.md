@@ -13,6 +13,8 @@ How to read this file:
 
 ## Summary
 
+**Update, 2026-12-31:** the IBM account asks for a payment card, so the run moved to Tuna-9 after all. What was decided, and what the code does about the problems listed below, is in [decisions.md, section 7](decisions.md#7-the-hardware-run-on-tuna-9). The rest of this file is as it was checked on 2026-12-24.
+
 **Don't switch now. Keep IBM as the plan and Tuna-9 as the backup.** The reasons are in [section 8](#8-switch-or-dont).
 
 1. **Only Tuna-9 is running.** Tuna-5 and Tuna-17 were offline at 20:23 and 20:35 today. Tuna-17 is being upgraded, for several weeks to months.

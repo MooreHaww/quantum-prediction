@@ -1,4 +1,4 @@
-"""Tokens and CRNs stay out of files, commits and messages. All of them here are made up."""
+"""Tokens, CRNs and personal details stay out of files, commits and messages. All of them here are made up."""
 
 import logging
 import shutil
@@ -12,14 +12,26 @@ from qiskit_ibm_runtime import Batch, Session
 
 import job
 from hardware import make_sampler
-from prediction import new_prediction_problems, write_json
-from private import holds_secret, mask, run_masked
+from prediction import new_prediction_problems
+from private import holds_secret, mask, read_json, run_masked, write_json
 
 ROOT = Path(__file__).parent.parent
 # put together here, so that this file does not trip the commit check itself
 TOKEN = "Ab1_" + "x" * 40
 CRN = ":".join(["crn", "v1", "bluemix", "public", "quantum-computing", "us-east", "a/123", "456", "", ""])
-SECRETS = {"token": TOKEN, "crn": CRN, "crn in a link": CRN.replace(":", "%3A")}
+JWT = ".".join("eyJ" + part * 20 for part in ("aB1", "cD2_", "eF3-"))  # what a Quantum Inspire login token looks like
+SECRETS = {
+    "token": TOKEN,
+    "crn": CRN,
+    "crn in a link": CRN.replace(":", "%3A"),
+    "login token": JWT,
+    "login token cut short": JWT[:14],
+    "middle of a login token": JWT.split(".")[1],
+    "token of another form, by its name": 'refresh_token": "' + "Zk39xQ-made_up-7hPq2LrT5",
+    "email address": "@".join(["some.one", "mail.example.com"]),
+    "user number": 'team_member_id": ' + "12345",
+    "user number as the login shows it": "Using member ID " + "12345",
+}
 
 
 def files_git_would_take():
@@ -34,14 +46,17 @@ def files_git_would_take():
 @pytest.mark.parametrize(
     "name",
     [".env", ".env.local", "qiskit-ibm.json", ".qiskit/anything", "apikey.json", "apikey (1).json", "token.txt",
-     "my-token.txt", "credentials.json", "id.pem", "ibm.key", "runtime.log", "logs/today.txt"],
+     "my-token.txt", "credentials.json", "id.pem", "ibm.key", "runtime.log", "logs/today.txt",
+     ".quantuminspire/config.json", ".venv-qi/anything"],
 )
 def test_credential_and_log_files_are_ignored(name):
     assert subprocess.run(["git", "-C", str(ROOT), "check-ignore", "-q", "--no-index", name]).returncode == 0
 
 
 @pytest.mark.parametrize(
-    "name", ["predictions/p/prediction.json", "predictions/p/circuits.qpy", "results/job.json", "results/counts.json"]
+    "name",
+    ["predictions/p/prediction.json", "predictions/p/circuits.qpy", "predictions/p/grover-10.cq", "results/job.json",
+     "results/jobs.json", "results/counts.json", "results/looks.json", "results/rehearsal.json"],
 )
 def test_files_the_project_must_publish_are_not_ignored(name):
     assert subprocess.run(["git", "-C", str(ROOT), "check-ignore", "-q", "--no-index", name]).returncode == 1
@@ -61,6 +76,9 @@ def test_ordinary_text_is_not_mistaken_for_a_secret():
     assert not holds_secret("the instance CRN starts with crn:v1 and the token is 44 characters")
     assert not holds_secret("d1c2" * 10)  # a git commit id
     assert not holds_secret("test_grover_uses_one_oracle_call_for_2_qubits")
+    assert not holds_secret("the refresh_token and the user_id are stored in config.json")
+    assert not holds_secret("@pytest.fixture, qiskit==2.6.3 and rho @ gate.conj()")
+    assert not holds_secret("mail test@example.invalid or support@quantum-inspire.com")  # both are public
 
 
 def test_no_file_in_this_repo_trips_the_commit_check():
@@ -75,6 +93,20 @@ def test_a_secret_is_never_written_to_a_project_file(tmp_path, secret):
     with pytest.raises(ValueError, match="token or CRN"):
         job.reserve(tmp_path / "job.json", tmp_path, {"backend": secret, "circuits": []})
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_crash_while_saving_leaves_the_old_file_whole(tmp_path, monkeypatch):
+    write_json(tmp_path / "jobs.json", {"id": 1})
+
+    def crash(path, text, **kwargs):
+        with open(path, "w") as f:
+            f.write(text[:3])
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(Path, "write_text", crash)
+    with pytest.raises(KeyboardInterrupt):
+        write_json(tmp_path / "jobs.json", {"id": 2})
+    assert read_json(tmp_path / "jobs.json") == {"id": 1}
 
 
 def test_a_secret_in_the_reason_for_a_prediction_is_refused_before_anything_is_made(tmp_path):
@@ -287,7 +319,8 @@ def test_tracking_a_local_branch_does_not_count_as_pushed(pushed):
 # 8. every package version is fixed
 
 
-def test_the_lock_file_pins_every_package_and_agrees_with_the_requirements():
-    locked = (ROOT / "requirements-lock.txt").read_text().split()
+@pytest.mark.parametrize("name", ["requirements", "requirements-qi"])
+def test_the_lock_file_pins_every_package_and_agrees_with_the_requirements(name):
+    locked = (ROOT / f"{name}-lock.txt").read_text().split()
     assert all("==" in line for line in locked)
-    assert set((ROOT / "requirements.txt").read_text().split()) <= set(locked)
+    assert set((ROOT / f"{name}.txt").read_text().split()) <= set(locked)

@@ -1,8 +1,9 @@
-"""Keeps IBM tokens and instance CRNs out of files, commits and messages.
+"""Keeps login tokens, CRNs, email addresses and user numbers out of files, commits and messages.
 
 Also run by the git hooks in .githooks, on the staged files or on a commit message file.
 """
 
+import json
 import logging
 import re
 import subprocess
@@ -14,7 +15,15 @@ from pathlib import Path
 CRN = r"crn(?::|%3A)v1(?::|%3A)[a-z][^\s'\"<>)]*"
 # an IBM Cloud API key: exactly 44 letters, digits, - or _, with upper case, lower case and a digit
 KEY = r"(?<![\w-])(?=[\w-]*[a-z])(?=[\w-]*[A-Z])(?=[\w-]*[0-9])[\w-]{44}(?![\w-])"
-SECRET = re.compile(f"{CRN}|{KEY}", re.ASCII)
+# a Quantum Inspire login token, whole or cut short, and a token of any other form that has its name in front
+JWT = r"eyJ[\w-]{10,}"
+NAMED_TOKEN = r"(?i:(?:access|refresh|id)_?token)[\\\"']*\s*[:=]\s*[\\\"']*[\w.~+/-]{16,}"
+USER_NUMBER = r"(?i:(?:member|owner|user)[ _]?id)[\\\"']*\s*[:=]?\s*[\\\"']*\d+"
+# the test address and Quantum Inspire's support address are public
+EMAIL = (r"(?<![\w.%+-])(?!test@example\.invalid|support@quantum-inspire\.com)"
+         r"[\w.%+-]{2,}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+SECRET = re.compile("|".join([CRN, KEY, JWT, NAMED_TOKEN, USER_NUMBER, EMAIL]), re.ASCII)
+WARNING = "something that looks like a token or CRN, an email address or a user number"
 BAD_TOKEN_MESSAGE = re.compile(r"(Invalid `token` value\..* got ).*")
 
 
@@ -24,6 +33,25 @@ def holds_secret(text):
 
 def mask(text):
     return BAD_TOKEN_MESSAGE.sub(r"\1<hidden>", SECRET.sub("<hidden>", text))
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def to_json(data):
+    text = json.dumps(data, indent=2) + "\n"
+    if holds_secret(text):
+        raise ValueError(f"not saved: the data holds {WARNING}")
+    return text
+
+
+def write_json(path, data):
+    """Written beside the file first, so a crash halfway cannot damage what is already saved."""
+    text = to_json(data)
+    part = path.with_name(path.name + ".part")
+    part.write_text(text, encoding="utf-8", newline="\n")
+    part.replace(path)
 
 
 def run_masked(main):
@@ -58,7 +86,7 @@ def check_commit(message_file=None):
     # dropping zero bytes makes UTF-16 files, which PowerShell can write, readable too
     found = [name for name, data in contents if holds_secret(data.replace(b"\0", b"").decode("latin-1"))]
     if found:
-        sys.exit("Commit blocked: something that looks like an IBM token or CRN is in " + ", ".join(found))
+        sys.exit(f"Commit blocked: {WARNING} is in " + ", ".join(found))
 
 
 if __name__ == "__main__":

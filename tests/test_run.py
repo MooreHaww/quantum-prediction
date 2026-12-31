@@ -93,3 +93,13 @@ def test_choosing_a_machine_by_hand_is_recorded_as_such(stand_in_for_ibm):
     [folder] = (stand_in_for_ibm / "predictions").iterdir()
     assert folder.name.endswith("-ibm_fez")
     assert "by hand" in read_json(folder / "prediction.json")["reason"]
+
+
+def test_figures_leave_the_histogram_of_a_circuit_without_counts_as_it_is(tmp_path, monkeypatch):
+    monkeypatch.setattr(run, "ROOT", tmp_path)
+    (tmp_path / "results").mkdir()
+    saved = {"backend": "Tuna-9", "started": "2027-01-02T10:00:00+00:00", "counts": {"grover-10": {"10": 4096}}}
+    write_json(tmp_path / "results" / "counts.json", saved)
+    run.main(["figures"])
+    assert (tmp_path / "images" / "histogram-10.png").exists()
+    assert not (tmp_path / "images" / "histogram-110.png").exists()

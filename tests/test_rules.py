@@ -66,3 +66,45 @@ def test_a_prediction_hits_within_5_points_and_0_10_and_misses_beyond():
     assert [h["hit"] for h in hits(predicted, edge, TOLERANCE).values()] == [True, True, True]
     assert [h["hit"] for h in hits(predicted, beyond, TOLERANCE).values()] == [False, False, False]
     assert hits(predicted, edge, TOLERANCE)["grover-3"]["difference"] == pytest.approx(-0.05)
+
+
+RANGE = [0.40, 0.70]
+
+
+@pytest.mark.parametrize("average, inside", [(0.40, True), (0.70, True), (0.55, True), (0.3999, False), (0.7001, False)])
+def test_a_predicted_range_is_hit_only_inside_it_with_no_extra_margin(average, inside):
+    predicted = {"grover-3": {"average": 0.61}}
+    [judged] = hits(predicted, {"grover-3": {"average": average}}, {"grover-3": RANGE}).values()
+    assert judged["hit"] is inside
+    assert judged["difference"] == pytest.approx(average - 0.61)  # from the best guess, reported either way
+
+
+def test_a_test_with_missing_circuits_gets_no_verdict_and_the_others_still_count():
+    counts = counts_for()
+    del counts["grover-101"]
+    counts["grover-110"] = {}  # came back, but without a single shot
+    result = score(counts)
+    assert result["grover-3"] == {"missing": ["grover-101", "grover-110"], "passed": None}
+    assert result["bell"]["passed"] and result["grover-2"]["passed"]
+    assert hits(score(counts_for()), result, {"grover-2": 0.05, "grover-3": RANGE})["grover-3"]["hit"] is None
+
+    del counts["bell-xx"]
+    assert score(counts)["bell"] == {"missing": ["bell-xx"], "passed": None}
+
+
+def test_unreadable_shots_count_as_wrong():
+    counts = counts_for(bell_match=(SHOTS, SHOTS), two=SHOTS)
+    counts["grover-10"] = {"10": 3596, "1-1": 400, "-1-1": 100}
+    counts["bell-zz"] = {"00": 1948, "11": 1948, "0-1": 200}
+    result = score(counts)
+    assert result["grover-2"]["worst"] == 3596 / SHOTS
+    assert result["bell"]["value"] == pytest.approx(2 - 2 * 200 / SHOTS)
+
+
+def test_fewer_shots_are_scored_with_their_own_larger_error():
+    # 40% is above the bar with 4,096 shots, but not with 1,000
+    counts = counts_for(three=3300)
+    counts["grover-101"] = {"101": 1639, "000": SHOTS - 1639}
+    assert score(counts)["grover-3"]["passed"]
+    counts["grover-101"] = {"101": 400, "000": 600}
+    assert not score(counts)["grover-3"]["passed"]

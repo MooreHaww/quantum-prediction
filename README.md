@@ -1,8 +1,8 @@
 # Grover's search on a real quantum computer, predicted first
 
-**Hardware result pending.** The job has not been run yet, so every result below comes from a simulator.
+**Hardware result pending.** The run has not happened yet, so every result below comes from a simulator.
 
-This project runs two experiments on an IBM quantum computer: a Bell state, and Grover's search on 2 and 3 qubits for every possible item. The pass rules are fixed in advance, and the hardware result is predicted and published before the job is sent.
+This project runs two experiments on Tuna-9, a real 9-qubit quantum computer built by QuTech in Delft: a Bell state, and Grover's search on 2 and 3 qubits for every possible item. The pass rules are fixed in advance, and the hardware result is predicted and published before anything is sent.
 
 ## Why this project exists
 
@@ -11,7 +11,7 @@ It is easy to run a quantum circuit, look at the result, and then decide that it
 - Are the two qubits of a Bell state entangled, or only correlated?
 - Does Grover's search find the marked item more often than any classical strategy could with the same number of oracle calls?
 
-What counts as a yes is written down in [docs/decisions.md](docs/decisions.md) before the run. There is one hardware job, and once it returns counts, that result is final. If it misses a pass rule or the prediction, this README will say so.
+What counts as a yes is written down in [docs/decisions.md](docs/decisions.md) before the run. There is one hardware run, and counts that come back are final. If the run misses a pass rule or the prediction, this README will say so.
 
 ## What I wanted to learn
 
@@ -19,7 +19,7 @@ Everything in this project. I started with no idea what quantum computing is.
 
 ## What it does
 
-All 14 circuits go into one job, with 4,096 shots each.
+There are 14 circuits, and each one runs once, with 4,096 shots. Tuna-9 is reached through Quantum Inspire, which takes at most 5 circuits per job, so the run is three jobs, sent together.
 
 **Bell state, 2 circuits.** An H gate and a CNOT put two qubits in a state where they always agree. Agreement alone could be ordinary correlation, so a second circuit adds an H to each qubit before measuring. Entangled qubits still agree there, while qubits that only share a random bit agree half the time. Each circuit gives a score, the share of matching results minus the share of non-matching ones, and the two scores are added.
 
@@ -38,7 +38,9 @@ Searching for `110`, with two rounds:
 
 ![Circuit for 110: an H on all three qubits, then oracle and diffuser twice, then measurement](images/circuit-110.png)
 
-Qubit 0 is the rightmost digit of an item. Fitted to a saved snapshot of either machine, each 3-qubit circuit becomes 39 two-qubit gates: the three-qubit gates have to be split up, and no three of the machine's qubits are all connected to each other.
+Qubit 0 is the rightmost digit of an item.
+
+These diagrams show the circuits before they are fitted to the machine. On Tuna-9, each 3-qubit circuit becomes 39 two-qubit gates and about 140 one-qubit gates: the three-qubit gates have to be split up, and no three of its qubits are all connected to each other. The exact text of all 14 circuits, as it is sent, is committed together with the prediction and will be linked here.
 
 ## What passing means
 
@@ -84,30 +86,51 @@ This is one simulation, and its random seed matters a little: over 16 seeds, the
 |---|---|
 | ![Histogram for 10, ideal beside simulated](images/histogram-10.png) | ![Histogram for 110, ideal beside simulated](images/histogram-110.png) |
 
+Tuna-9 is noisier than this IBM snapshot, so expect lower numbers there. The next section says how much lower.
+
 ## Predicted before the run
 
-The prediction has to be public before the job is sent, on the same day:
+The prediction has to be public before anything is sent, on the same day (UTC):
 
-1. **Pick the machine.** `predict` compares the current calibration of `ibm_kingston` and `ibm_fez`. The lower median two-qubit error wins.
-2. **Freeze the circuits.** The 14 circuits are fitted to that machine and checked against theory again.
-3. **Predict.** Those circuits are simulated with a noise model built from that calibration, once for each of 16 fixed seeds, and the counts are averaged. If the average misses a pass rule, nothing is saved.
-4. **Save.** A dated folder in `predictions/` gets `prediction.json`, with the calibration numbers, predicted counts, scores and tolerances, and `circuits.qpy`, with the exact circuits.
-5. **Commit and push.** `submit` refuses until both files are pushed and unchanged, and then sends those same circuits.
+1. **Read the machine's numbers.** `predict` reads the last 6 hours of Tuna-9's public dashboard: how long each qubit keeps its state, and how often its gates, its start and its readout go wrong.
+2. **Pick three qubits in a row.** Every row with fresh numbers is simulated, and the one with the best expected 3-qubit result wins.
+3. **Predict.** The 14 circuits are checked against theory again. Then they are simulated with that noise, once for each of 16 fixed seeds, and the counts are averaged. If the best guess misses a pass rule, nothing is saved.
+4. **Save.** A dated folder in `predictions/` gets `prediction.json`, with the numbers used, the predicted counts and scores, and the tolerances. It also gets the exact text of all 14 circuits.
+5. **Commit and push.** `submit` refuses until all of this is pushed in one commit and unchanged, and then sends those same texts.
 
-The prediction is a hit if the hardware lands this close to it:
+| Predicted value | The prediction is | Hit if the hardware lands |
+|---|---|---|
+| Bell, sum of the two correlation scores | one number | within 0.10 |
+| Grover, 2 qubits, average | one number | within 5 percentage points |
+| Grover, 3 qubits, average | a range | inside the range |
 
-| Predicted value | Hit if within |
-|---|---|
-| Grover, average for each size | 5 percentage points |
-| Bell, sum of the two correlation scores | 0.10 |
+The two tolerances are judgement calls, not derived from data. The worst item is predicted too, but not scored. The expected direction is stated in advance: hardware comes out worse than predicted. A missed prediction does not fail the project, because passing depends only on the rules above.
 
-The tolerances are judgement calls, not derived from data. The worst item is predicted too, but not scored. The expected direction is stated in advance: hardware comes out worse than predicted. A missed prediction does not fail the project, because passing depends only on the rules above.
+To check the order yourself after the run, compare the prediction's commit with the `started` times in `results/jobs.json`. Those come from Quantum Inspire. Commit dates come from the author's PC, so they are not proof on their own.
 
-To check the order yourself after the run, compare the prediction's commit with the job's start time in `results/counts.json`. The start time comes from IBM. Commit dates come from the author's PC, so they are not proof on their own.
+### Why the 3-qubit prediction is a range
+
+The 3-qubit circuits depend most on the two-qubit gate, and Tuna-9 does not publish how often that gate goes wrong. It does publish the error of a whole Bell state, which is partly caused by that gate. So the prediction runs from a pessimistic reading of that number to an optimistic one:
+
+- **Low end:** the gate causes all of that Bell-state error, and the qubits keep their phase for the shorter of the two times that are published.
+- **High end:** the gate adds nothing beyond what the qubits lose by themselves over time.
+- **Best guess:** the gate causes 35% of it. That is the typical share on Tuna-17, another machine of the same lab, which publishes both numbers. It is only a rough guide: for single pairs of qubits there, the share ran from 12% to 140%. The best guess is written down but not scored.
+
+**The range is wide.** With the numbers of 18 to 31 December 2026, it would typically have run from about 36% to 63%, with a best guess of 57%. A hit on such a range says less than a hit on one number, so the result will also say how far it is from the best guess. A hit is also not the same as beating the classical 37.5%, because the low end is usually too low for that.
+
+**How often would the range hold?** At 52 moments in those two weeks, the range was compared with a simulated result 1.5 hours later. This was simulation against simulation, not real hardware:
+
+| If the unpublished gate error is | Inside the range | Beats the classical limit |
+|---|---|---|
+| typical (35% of the Bell-state error) | 50 to 52 of 52 | 47 to 50 of 52 |
+| twice as high | 33 to 39 of 52 | 20 to 28 of 52 |
+| as high as the whole Bell-state error | 16 to 23 of 52 | 5 to 8 of 52 |
+
+Each cell has two numbers because the lab publishes two values for how long a qubit keeps its phase. The simulation also leaves out effects that are not published, such as qubits disturbing each other.
 
 ## Try the simulator
 
-You need Python 3.12 on Windows. No IBM account is needed, and nothing is sent to IBM. In the project folder:
+You need Python 3.12 on Windows. No account is needed, and nothing is sent anywhere. In the project folder:
 
 ```powershell
 py -3.12 -m venv .venv
@@ -116,7 +139,7 @@ py -3.12 -m venv .venv
 .venv\Scripts\python run.py figures
 ```
 
-`rehearse` checks all 14 circuits against theory, then goes through the prediction, noisy run and scoring on saved snapshots of both machines. It takes about a minute or two, because it uses one seed instead of 16. In its tables, "Measured" means a second simulation, not hardware. `figures` redraws the diagrams and histograms in `images/`.
+`rehearse` checks all 14 circuits against theory, then goes through the prediction, noisy run and scoring on saved snapshots of two IBM machines. It takes about a minute or two, because it uses one seed instead of 16. In its tables, "Measured" means a second simulation, not hardware. `figures` redraws the diagrams and histograms in `images/`.
 
 ## Tests and commits
 
@@ -126,11 +149,80 @@ git config core.hooksPath .githooks
 .venv\Scripts\python -m pytest
 ```
 
-The tests take a few minutes. They need no IBM account, and network access is blocked while they run.
+The tests take a few minutes. They need no account, and network access is blocked while they run. The ones for Quantum Inspire's own tools talk to a made-up server on this PC with a made-up login, and are skipped until `.venv-qi` exists (next section).
 
-The `git config` line switches on a check that blocks any commit holding something that looks like an IBM token or CRN. It has to be run once in each clone. `requirements.txt` lists the packages this project uses directly, and `requirements-lock.txt` fixes the version of every package.
+The `git config` line switches on a check that blocks any commit holding something that looks like a login token, an IBM CRN, an email address or a Quantum Inspire user number. It has to be run once in each clone. `requirements.txt` lists the packages this project uses directly, and `requirements-lock.txt` fixes the version of every package. The two files with `qi` in their name do the same for Quantum Inspire's tools.
 
-## Running it on the hardware
+## Running it on Tuna-9
+
+### Once: Quantum Inspire's tools
+
+You need a [Quantum Inspire](https://www.quantum-inspire.com/) account. Its tools get an environment of their own, so `.venv` stays as it is:
+
+```powershell
+py -3.12 -m venv --without-pip .venv-qi
+.venv\Scripts\python -m pip --python .venv-qi install --only-binary :all: -r requirements-qi-lock.txt
+```
+
+### Logging in and out
+
+`rehearse`, `submit` and `fetch` need a login, and only one of them can run at a time:
+
+```powershell
+.venv-qi\Scripts\qi login
+```
+
+Log out at the end of any day you logged in, also if you stopped, waited, or the run is not complete:
+
+```powershell
+.venv-qi\Scripts\qi logout
+```
+
+The login is saved in the `.quantuminspire` folder in your own home folder, never in the project. Keep that file, the output of these two commands and any token out of chats and screenshots.
+
+### A day before: the rehearsal
+
+1. Log in.
+2. `.venv\Scripts\python tuna.py rehearse` asks the server what it makes of all 14 circuits for Tuna-9, without running them. Then it runs them on Quantum Inspire's own simulator, with the same code that sends the real jobs. It passes only if the counts match theory ([the marks](docs/decisions.md#the-rehearsal)).
+3. Commit and push `results/rehearsal.json`, and log out.
+
+### The run, all on one UTC day
+
+1. `.venv\Scripts\python tuna.py predict` saves the prediction and the exact circuit texts. It takes a few minutes and needs no login.
+2. Commit the new folder in `predictions/`, everything in one commit, and push it.
+3. Log in. `.venv\Scripts\python tuna.py submit <prediction folder name>` checks everything, asks the server about the circuits again, and takes a **last look** at the newest numbers. Then it shows how much time is left, asks once, and sends the three jobs.
+4. **Right after sending**, commit and push `results/`. That keeps the job IDs safe, and stops another copy of this repo from sending the run again.
+5. `.venv\Scripts\python tuna.py fetch` saves the raw counts of every circuit that is done. Commit and push `results/`.
+6. `.venv\Scripts\python tuna.py report` prints the result for this README, and `.venv\Scripts\python run.py figures` redraws the histograms from the hardware counts.
+7. Log out.
+
+`submit` refuses if:
+
+- anything it would send differs from the pushed commit that holds the prediction, or anything else but the log of last looks is uncommitted or unpushed;
+- no rehearsal has passed with exactly the current sending code;
+- the prediction is from another UTC day or was replaced, or this README does not list the predictions before it;
+- the server would change what a circuit does or use a gate like `Rx` for it, or can't be asked;
+- the last look fails: with the newest numbers the best guess no longer passes, a number is missing, or Tuna-9 is not ready or no longer fits the plan.
+
+**If the last look fails,** wait and run `submit` again later that day. Every last look is saved in `results/looks.json`, and the result will say how many times we waited.
+
+**If the day passes before anything is sent,** a new prediction can be made with `.venv\Scripts\python tuna.py predict --why "the reason"`, but only while no job is waiting or has returned counts. Earlier predictions stay in the repo, `predict` prints a list of them for this README, and only the newest one can be sent and scored.
+
+**If some circuits return no counts,** `fetch` says which ones may be sent again: only those whose job is confirmed failed or cancelled, on the same day, after a new last look. Commit and push `results/`, then run the same `submit` command. If the day ends first, a test with a missing circuit is incomplete and gets no verdict.
+
+### If sending to Tuna-9 is interrupted
+
+`submit` prints these steps too:
+
+Sending was interrupted. Every job that can run is saved in results/jobs.json, and no circuit is sent twice.
+
+1. Run `.venv\Scripts\python tuna.py fetch`. It asks what became of every job.
+2. Commit and push results/.
+3. Run the same submit command again. It goes on with the jobs that never went out.
+
+## The IBM code
+
+The run was first planned as one job on an IBM machine. It moved to Tuna-9 because the IBM account asks for a payment card. The IBM code still works, and stays in the repo.
 
 With an IBM Quantum account saved on the PC ([how to](docs/research.md#3-connecting-on-the-free-plan)), all on the same day:
 
@@ -151,7 +243,7 @@ If the day passes before the job is sent, a new prediction can be made with `pyt
 
 `submit` refuses to run if the repo has unpushed or uncommitted changes, if the prediction is from another day or has been replaced, if this README does not list the earlier predictions and any job that ended without counts, if IBM says the usage limit is reached, if a job was already sent, or if it cannot confirm that the job would run on the free Open Plan.
 
-### If sending is interrupted
+### If sending to IBM is interrupted
 
 `submit` and `fetch` print these steps too:
 
@@ -170,10 +262,14 @@ If you are not sure, keep the file. Deleting it while IBM has the job allows a s
 | `circuits.py`, `ideal.py` | The 14 circuits, and the checks against theory |
 | `hardware.py` | Fitting circuits to a machine, and the job settings |
 | `prediction.py`, `rules.py` | Saving the prediction, the pass rules and the scoring |
-| `job.py` | The checks before sending, the one job, and fetching its counts |
+| `tuna.py` | The Tuna-9 run: rehearsal, prediction, checks, sending and fetching |
+| `chip.py`, `noise.py` | The circuits as Tuna-9 gets them, and its published noise |
+| `qi.py` | Everything that needs Quantum Inspire's own tools or a login, run in `.venv-qi` |
+| `job.py`, `run.py` | The IBM job and its checks, and the commands around it |
 | `report.py`, `figures.py` | The text, tables and images for this README |
-| `private.py`, `.githooks/` | Keeping tokens and CRNs out of files and commits |
+| `private.py`, `.githooks/` | Keeping tokens, CRNs, email addresses and user numbers out of files and commits |
 | [docs/decisions.md](docs/decisions.md) | Every rule, and why it was chosen |
-| [docs/research.md](docs/research.md) | The facts behind them, with sources |
+| [docs/quantum-inspire.md](docs/quantum-inspire.md) | The facts about Tuna-9 and Quantum Inspire, with sources |
+| [docs/research.md](docs/research.md) | The facts about IBM and Grover's search, with sources |
 
 Released under the [MIT license](LICENSE).

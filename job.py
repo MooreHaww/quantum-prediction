@@ -7,7 +7,8 @@ from datetime import datetime
 from qiskit_ibm_runtime import QiskitRuntimeService
 
 from hardware import MAX_EXECUTION_SECONDS, circuit_problems, make_sampler, read_counts
-from prediction import load_prediction, prediction_folders, read_json, to_json, write_json
+from prediction import load_prediction, prediction_folders
+from private import read_json, to_json, write_json
 from rules import score
 
 RECOVERY = """\
@@ -26,7 +27,7 @@ Now commit and push the job file, so the ID is safe and no other copy of the rep
 
 def refuse_in_tests():
     if "pytest" in sys.modules:
-        raise RuntimeError("this step reaches IBM, so it can never run from a test")
+        raise RuntimeError("this step needs a login, so it can never run from a test")
 
 
 def connect():
@@ -35,16 +36,18 @@ def connect():
     return QiskitRuntimeService(plans_preference=["open"])
 
 
-def publishing_problems(folder):
+def publishing_problems(folder, files=("prediction.json", "circuits.qpy"), may_change=()):
     """The prediction and the pass rules must be committed and pushed before the job is sent."""
 
     def git(*args):
         return subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True)
 
     problems = []
-    if git("ls-files", "--error-unmatch", "prediction.json", "circuits.qpy").returncode != 0:
-        problems.append(f"prediction.json or circuits.qpy in {folder.name} is not in git")
-    if git("status", "--porcelain").stdout.strip():
+    if git("ls-files", "--error-unmatch", *files).returncode != 0:
+        problems.append(f"{' or '.join(files)} in {folder.name} is not in git")
+    left_out = [f":(top,exclude){file}" for file in may_change]
+    changed = git("status", "--porcelain", "--untracked-files=all", "--", ":(top)", *left_out)
+    if changed.returncode != 0 or changed.stdout.strip():
         problems.append("the repo has uncommitted changes")
     on_a_remote = git("rev-parse", "--symbolic-full-name", "@{upstream}").stdout.startswith("refs/remotes/")
     unpushed = git("log", "--oneline", "@{upstream}..HEAD")
@@ -145,10 +148,10 @@ def record_sending(send, job_file):
     print(COMMIT_THE_JOB)
 
 
-def confirm(check, name):
+def confirm(check, name, what="the one real job"):
     """Check, ask, then check again: the prompt can stay open for hours, even past midnight."""
     print(check())
-    if input(f"Type {name} to send the one real job: ").strip() != name:
+    if input(f"Type {name} to send {what}: ").strip() != name:
         raise SystemExit("Not sent.")
     check()
 

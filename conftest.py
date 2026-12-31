@@ -1,4 +1,7 @@
-"""Every test runs with the network and IBM logins blocked."""
+"""Every test runs with the network and IBM logins blocked.
+
+This can't reach into the separate process that runs qi.py. There, qi.py itself refuses any server but this PC.
+"""
 
 import socket
 

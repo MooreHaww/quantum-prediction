@@ -18,7 +18,8 @@ def add_prediction(root, name, why=None):
     folder = root / "predictions" / name
     folder.mkdir(parents=True)
     content = {"created": f"{name[:10]}T09:00:00+00:00", "backend": name[11:], "why_new": why}
-    write_json(folder / "prediction.json", content | {"score": {"grover-3": {"average": 0.862}}})
+    tolerance = {"grover-3": [0.4, 0.9] if "Tuna" in name else 0.05}
+    write_json(folder / "prediction.json", content | {"score": {"grover-3": {"average": 0.862}}, "tolerance": tolerance})
     (folder / "circuits.qpy").write_bytes(b"circuits")
     return folder
 
@@ -153,3 +154,7 @@ def test_the_readme_list_shows_every_prediction_why_it_exists_and_which_one_is_s
     assert "First prediction" in old and "No, replaced" in old
     assert "Kingston was down" in new and "Yes, in force" in new
     assert "94.5%" in old and "86.2%" in old  # the ideal stands beside every predicted value too
+
+    add_prediction(tmp_path, "2026-12-31-Tuna-9", "IBM asks for a card")
+    last = prediction_list(tmp_path / "predictions", in_force="2026-12-31-Tuna-9").splitlines()[-1]
+    assert "40.0% to 90.0%, best guess 86.2%" in last

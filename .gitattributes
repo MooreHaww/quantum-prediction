@@ -1,3 +1,4 @@
 *.qpy binary
 *.json text eol=lf
 .githooks/* text eol=lf
+*.cq text eol=lf

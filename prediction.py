@@ -1,6 +1,5 @@
 """Choosing the machine, and saving the prediction with its frozen circuits."""
 
-import json
 from datetime import datetime
 from statistics import median
 
@@ -9,7 +8,7 @@ from qiskit import qpy
 from circuits import SHOTS
 from hardware import circuit_problems, simulate, transpile_for
 from ideal import ideal_problems
-from private import holds_secret
+from private import WARNING, holds_secret, read_json, write_json
 from rules import TOLERANCE, score
 
 PREDICTION_SEEDS = [*range(12), 13, 14, 15, 42]  # fixed before any prediction (docs/decisions.md, section 4)
@@ -55,7 +54,7 @@ def new_prediction_problems(root, today, by_hand, why):
     if earlier and not (why and why.strip()):
         problems.append('earlier predictions exist, so say why a new one is needed: --why "..."')
     if why and holds_secret(why):
-        problems.append("the reason holds something that looks like a token or CRN")
+        problems.append(f"the reason holds {WARNING}")
     return problems
 
 
@@ -112,18 +111,3 @@ def load_prediction(folder):
     if [c.name for c in circuits] != prediction["circuits"]:
         raise RuntimeError(f"the circuits in {folder} are not the ones the prediction lists")
     return prediction, circuits
-
-
-def read_json(path):
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def to_json(data):
-    text = json.dumps(data, indent=2) + "\n"
-    if holds_secret(text):
-        raise ValueError("not saved: the data holds something that looks like a token or CRN")
-    return text
-
-
-def write_json(path, data):
-    path.write_text(to_json(data), encoding="utf-8", newline="\n")

@@ -304,3 +304,25 @@ def test_usage_that_ibm_has_not_worked_out_yet_is_not_saved_as_zero(sent, simula
     finished = FinishedJob("DONE", simulated_result)
     finished.usage = lambda: 0
     assert job.collect(finished, sent.file, sent.prediction, sent.circuits)["usage_seconds"] is None
+
+
+def test_only_a_file_that_is_named_may_be_uncommitted(repo):
+    repo.git("push", "-u", "origin", "main")
+    (repo.root / "results").mkdir()
+    (repo.root / "results" / "looks.json").write_text("[]")
+    allowed = {"files": ["prediction.json"], "may_change": ["results/looks.json"]}
+    assert any("uncommitted" in p for p in job.publishing_problems(repo.folder))
+    assert job.publishing_problems(repo.folder, **allowed) == []
+    repo.git("add", ".")
+    repo.git("commit", "-m", "log")
+    repo.git("push")
+    (repo.root / "results" / "looks.json").write_text("[1]")
+    assert job.publishing_problems(repo.folder, **allowed) == []
+    (repo.root / "results" / "jobs.json").write_text("{}")
+    assert any("uncommitted" in p for p in job.publishing_problems(repo.folder, **allowed))
+
+
+def test_if_git_cannot_say_what_changed_nothing_is_sent(repo):
+    repo.git("push", "-u", "origin", "main")
+    (repo.root / ".git" / "index").write_bytes(b"damaged")
+    assert any("uncommitted" in p for p in job.publishing_problems(repo.folder))
