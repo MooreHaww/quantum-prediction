@@ -34,23 +34,23 @@ def score(counts):
         if missing := without_counts([f"grover-{item}" for item in items]):
             result[f"grover-{n}"] = {"missing": missing, "passed": None}
             continue
-        success, shots = {}, {}
+        success, stderr = {}, {}
         for item in items:
             c = counts[f"grover-{item}"]
-            shots[item] = sum(c.values())
-            success[item] = c.get(item, 0) / shots[item]
-        worst_item = min(success, key=success.get)
-        worst = success[worst_item]
-        stderr = sqrt(worst * (1 - worst) / shots[worst_item])
+            shots = sum(c.values())
+            success[item] = c.get(item, 0) / shots
+            stderr[item] = sqrt(success[item] * (1 - success[item]) / shots)
+        left = {item: success[item] - 3 * stderr[item] for item in items}
+        worst_item = min(left, key=left.get)  # every item must beat the limit, so the one with the least left decides
         limit = classical_limit(n)
         result[f"grover-{n}"] = {
             "average": sum(success.values()) / len(success),
-            "worst": worst,
+            "worst": success[worst_item],
             "worst_item": worst_item,
-            "stderr": stderr,
+            "stderr": stderr[worst_item],
             "limit": limit,
             "ideal": ideal_success(n),
-            "passed": worst - 3 * stderr > limit,
+            "passed": left[worst_item] > limit,
         }
     return result
 

@@ -47,10 +47,14 @@ These diagrams show the circuits before they are fitted to the machine. On Tuna-
 | Test | Ideal | Limit to beat | What beating it shows |
 |---|---|---|---|
 | Bell, sum of the two correlation scores | 2 | 1 | The two qubits are entangled, not only correlated |
-| Grover, 2 qubits, worst item | 100% | 50% | Better than any classical strategy with one oracle call plus a final guess |
-| Grover, 3 qubits, worst item | 94.5% | 37.5% | Better than any classical strategy with two oracle calls plus a final guess |
+| Grover, 2 qubits, every item | 100% | 50% | Better than any classical strategy with one oracle call plus a final guess |
+| Grover, 3 qubits, every item | 94.5% | 37.5% | Better than any classical strategy with two oracle calls plus a final guess |
 
-A result passes if it is still above the limit after subtracting 3 standard errors. Passing does not mean matching the ideal. Counts are raw, with no error correction or suppression.
+A test passes if the result, minus 3 standard errors, is above the limit. Grover has one result for each item, and every item, minus 3 of its own standard errors, must be above the limit. So a good average cannot rescue a bad item. In this README, the worst item is the one with the least left after subtracting its 3 standard errors.
+
+A standard error says how much a result typically shifts by luck alone. It is larger with fewer shots, so an item that gets fewer shots has to be found more often to pass.
+
+Passing does not mean matching the ideal. Counts are raw, with no error correction or suppression.
 
 **What this does not show:** the Bell result is not a loophole-free test of quantum nonlocality. Grover here is not a practical speedup, because we build the answer into the oracle ourselves.
 
@@ -80,7 +84,7 @@ These numbers come from a saved snapshot of `ibm_kingston` dated 2026-04-15. The
 | Grover, 2 qubits, average (worst item) | 100% | 98.4% (98.4%) |
 | Grover, 3 qubits, average (worst item) | 94.5% | 86.2% (86.0%) |
 
-This is one simulation, and its random seed matters a little: over 16 seeds, the 3-qubit average ranged from 85.7% to 87.1%. That is why the prediction is the average over those 16 seeds, not a single run.
+This is one simulation, and its random seed matters a little: over 16 seeds, the 3-qubit average ranged from 85.7% to 87.1% (from a one-off run, with no command to reproduce it). That is why the prediction is the average over those 16 seeds, not a single run.
 
 | Searching for `10` | Searching for `110` |
 |---|---|
@@ -126,7 +130,7 @@ The 3-qubit circuits depend most on the two-qubit gate, and Tuna-9 does not publ
 | twice as high | 33 to 39 of 52 | 20 to 28 of 52 |
 | as high as the whole Bell-state error | 16 to 23 of 52 | 5 to 8 of 52 |
 
-Each cell has two numbers because the lab publishes two values for how long a qubit keeps its phase. The simulation also leaves out effects that are not published, such as qubits disturbing each other.
+Each cell has two numbers because the lab publishes two values for how long a qubit keeps its phase. The simulation also leaves out effects that are not published, such as qubits disturbing each other. You can [repeat this check yourself](#check-the-range-yourself).
 
 ## Try the simulator
 
@@ -140,6 +144,16 @@ py -3.12 -m venv .venv
 ```
 
 `rehearse` checks all 14 circuits against theory, then goes through the prediction, noisy run and scoring on saved snapshots of two IBM machines. It takes about a minute or two, because it uses one seed instead of 16. In its tables, "Measured" means a second simulation, not hardware. `figures` redraws the diagrams and histograms in `images/`.
+
+### Check the range yourself
+
+This repeats the check behind [the 3-qubit range](#why-the-3-qubit-prediction-is-a-range), and prints its numbers and its table:
+
+```powershell
+.venv\Scripts\python range_check.py
+```
+
+It takes about 4 minutes on 8 cores, and needs no login and no internet. The published numbers it starts from are saved in [data/](data/README.md).
 
 ## Tests and commits
 
@@ -210,6 +224,8 @@ The login is saved in the `.quantuminspire` folder in your own home folder, neve
 
 **If some circuits return no counts,** `fetch` says which ones may be sent again: only those whose job is confirmed failed or cancelled, on the same day, after a new last look. Commit and push `results/`, then run the same `submit` command. If the day ends first, a test with a missing circuit is incomplete and gets no verdict.
 
+**If a job is "completed" but gives no counts,** its circuit is not sent again. Run `fetch` again later, because it still saves counts that come late. If none come, the test stays incomplete, and the result in this README says why.
+
 ### If sending to Tuna-9 is interrupted
 
 `submit` prints these steps too:
@@ -264,6 +280,7 @@ If you are not sure, keep the file. Deleting it while IBM has the job allows a s
 | `prediction.py`, `rules.py` | Saving the prediction, the pass rules and the scoring |
 | `tuna.py` | The Tuna-9 run: rehearsal, prediction, checks, sending and fetching |
 | `chip.py`, `noise.py` | The circuits as Tuna-9 gets them, and its published noise |
+| `range_check.py`, [data/](data/README.md) | The check behind the numbers on the 3-qubit range, and the published numbers it starts from |
 | `qi.py` | Everything that needs Quantum Inspire's own tools or a login, run in `.venv-qi` |
 | `job.py`, `run.py` | The IBM job and its checks, and the commands around it |
 | `report.py`, `figures.py` | The text, tables and images for this README |

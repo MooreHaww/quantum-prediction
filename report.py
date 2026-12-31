@@ -15,18 +15,22 @@ def percent(x):
     return f"{100 * x:.1f}%"
 
 
+def what_decides(grover):
+    """The pass rule in the same words as docs/decisions.md and the README, with the numbers that decide."""
+    return (
+        "What decides it: every one of the 8 items, minus 3 of its own standard errors, must be above "
+        f"{percent(grover['limit'])}. By that measure, the worst item is `{grover['worst_item']}`: found "
+        f"{percent(grover['worst'])} of the time, which leaves {percent(grover['worst'] - 3 * grover['stderr'])}."
+    )
+
+
 def headline(measured, predicted, run):
     grover = measured["grover-3"]
-    worst = f"the worst item, `{grover['worst_item']}`, was found {percent(grover['worst'])} of the time"
-    if grover["passed"]:
-        verdict = f"**Passed**: {worst}, above the best classical {percent(grover['limit'])} by more than 3 standard errors."
-    else:
-        verdict = f"**Missed**: {worst}, not above the best classical {percent(grover['limit'])} by 3 standard errors."
     return (
         f"> On a real IBM quantum computer, 3-qubit Grover found the marked item **{percent(grover['average'])}** "
         f"of the time, averaged over all 8 items (ideal {percent(grover['ideal'])}, "
         f"best classical {percent(grover['limit'])}, predicted {percent(predicted['grover-3']['average'])}).\n"
-        f">\n> {verdict}\n\n"
+        f">\n> **{'Passed' if grover['passed'] else 'Missed'}**. {what_decides(grover)}\n\n"
         f"One run on `{run['backend']}` on {run['started'][:10]}. {BEST_CLASSICAL}"
     )
 
@@ -51,10 +55,7 @@ def tuna_headline(measured, prediction, commit, run):
     return (
         f"{start}3-qubit Grover found the marked item **{percent(grover['average'])}** of the time, "
         f"averaged over all 8 items {compared}\n>\n"
-        f"> **Beats the classical limit:** {'yes' if grover['passed'] else 'no'}. What decides it: the worst of the "
-        f"8 items, minus 3 standard errors, must be above {percent(grover['limit'])}. The worst item, "
-        f"`{grover['worst_item']}`, was found {percent(grover['worst'])} of the time, which leaves "
-        f"{percent(grover['worst'] - 3 * grover['stderr'])}.\n>\n"
+        f"> **Beats the classical limit:** {'yes' if grover['passed'] else 'no'}. {what_decides(grover)}\n>\n"
         f"> **Inside the predicted range:** {'yes' if judged['hit'] else 'no'}, "
         f"{100 * abs(judged['difference']):.1f} points {side} the best guess of {percent(guess['average'])}.\n\n{small}"
     )
@@ -96,6 +97,21 @@ def table(measured, predicted, tolerance):
         row(f"Grover, {n} qubits, worst item{worst}", percent(p["ideal"]), found(test, "worst", percent),
             percent(p["limit"]), outcome(test), percent(p["worst"]), "not scored")
     return "\n".join(rows)
+
+
+def incomplete_text(measured, plan):
+    """Why a test has no verdict, if a job of it was completed but gave no counts. Empty if there is no such test."""
+    completed = {job["circuit"] for batch in plan["batches"] for job in batch["jobs"] if job["status"] == "completed"}
+    reasons = []
+    for test, name in {"bell": "Bell", "grover-2": "2-qubit Grover", "grover-3": "3-qubit Grover"}.items():
+        lost = [f"`{circuit}`" for circuit in measured[test].get("missing", []) if circuit in completed]
+        if lost:
+            reasons.append(
+                f"**Why the {name} test is incomplete:** Quantum Inspire reports {', '.join(lost)} as completed, but gave no "
+                "counts. A completed circuit is not sent again, because that could look like a second try "
+                "([the rule](docs/decisions.md#three-jobs-count-as-one-run))."
+            )
+    return "\n\n".join(reasons)
 
 
 def looks_text(looks):

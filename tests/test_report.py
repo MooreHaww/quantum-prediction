@@ -1,8 +1,10 @@
+from pathlib import Path
+
 import pytest
 
 from circuits import ITEMS
 from figures import draw_circuits, draw_histogram
-from report import headline, jobs_table, looks_text, table, tuna_headline
+from report import headline, incomplete_text, jobs_table, looks_text, table, tuna_headline
 from rules import TOLERANCE, score
 
 RUN = {"backend": "ibm_kingston", "started": "2026-12-28T10:00:00Z"}
@@ -37,6 +39,13 @@ def test_a_miss_stands_beside_the_headline_even_with_a_good_average():
     assert "**Missed**" in text
     assert "Passed" not in text
     assert "`111`" in text
+
+
+def test_both_headlines_and_both_documents_give_the_pass_rule_in_the_same_words():
+    rule = "minus 3 of its own standard errors, must be above"
+    headlines = [headline(score(counts_where(3277)), score(counts_where(3482)), RUN), text_for(counts_where(2294))]
+    documents = [Path(name).read_text(encoding="utf-8") for name in ("README.md", "docs/decisions.md")]
+    assert [rule in text for text in headlines + documents] == [True] * 4
 
 
 def test_every_measured_value_in_the_table_has_its_ideal_beside_it():
@@ -95,7 +104,7 @@ def test_the_tuna_headline_is_the_agreed_sentence_with_a_link_to_the_prediction(
         "[predicted before the run](../../commit/abc1234): 40.0% to 70.0%)."
     ) in text
     assert "**Beats the classical limit:** yes" in text
-    assert "the worst of the 8 items, minus 3 standard errors, must be above 37.5%" in text
+    assert "every one of the 8 items, minus 3 of its own standard errors, must be above 37.5%" in text
     assert "**Inside the predicted range:** yes, 4.0 points below the best guess of 60.0%" in text
 
 
@@ -117,7 +126,13 @@ def test_the_two_verdicts_are_independent(counts, limits, beats, inside):
 
 def test_what_decides_the_classical_limit_is_given_with_its_number():
     text = text_for(counts_where(2294, worst_111=1536))
-    assert "The worst item, `111`, was found 37.5% of the time, which leaves 35.2%" in text
+    assert "By that measure, the worst item is `111`: found 37.5% of the time, which leaves 35.2%." in text
+
+
+def test_an_item_with_too_few_shots_decides_even_if_it_was_found_more_often_than_the_others():
+    text = text_for(counts_where(1720) | {"grover-111": {"111": 215, "000": 285}})
+    assert "**Beats the classical limit:** no." in text
+    assert "By that measure, the worst item is `111`: found 43.0% of the time, which leaves 36.4%." in text
 
 
 def test_the_small_line_has_the_date_the_qubits_and_what_best_classical_means():
@@ -159,6 +174,21 @@ def test_the_table_gives_no_verdict_on_an_incomplete_test_but_does_on_the_others
             assert result in ("**passed**", "-") and "incomplete" not in measured
         else:
             assert measured == "incomplete" and result in ("no verdict", "-") and hit in ("no verdict", "not scored")
+
+
+def test_the_reason_is_given_if_a_test_is_incomplete_because_a_completed_job_gave_no_counts():
+    counts = counts_where(2294)
+    del counts["grover-110"], counts["grover-111"], counts["bell-xx"]
+    states = {"grover-110": "completed", "grover-111": "failed", "bell-xx": "failed", "grover-00": "completed"}
+    plan = {"batches": [{"jobs": [{"circuit": name, "status": status} for name, status in states.items()]}]}
+    text = incomplete_text(score(counts), plan)
+    assert text.startswith("**Why the 3-qubit Grover test is incomplete:** Quantum Inspire reports `grover-110` as completed")
+    assert "gave no counts" in text and "not sent again" in text
+    assert "grover-111" not in text and "Bell" not in text  # their jobs failed, which is another reason
+    assert incomplete_text(score(counts_where(2294)), plan) == ""
+
+    link, heading = "docs/decisions.md#three-jobs-count-as-one-run", "### Three jobs count as one run\n"
+    assert link in text and heading in Path("docs/decisions.md").read_text(encoding="utf-8")
 
 
 def test_every_look_that_made_us_wait_is_counted():

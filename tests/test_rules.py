@@ -108,3 +108,17 @@ def test_fewer_shots_are_scored_with_their_own_larger_error():
     assert score(counts)["grover-3"]["passed"]
     counts["grover-101"] = {"101": 400, "000": 600}
     assert not score(counts)["grover-3"]["passed"]
+
+
+@pytest.mark.parametrize(
+    "size, item, found, other, found_in_500", [("grover-2", "10", 2171, "11", 270), ("grover-3", "110", 1720, "111", 215)]
+)
+def test_every_item_must_beat_the_limit_not_only_the_one_found_least_often(size, item, found, other, found_in_500):
+    # 3 qubits: 42% of 4,096 shots leaves 39.7% after 3 standard errors, but 43% of 500 shots leaves only 36.4%
+    counts = counts_for(**{f"item_{item}": found})
+    assert score(counts)[size]["passed"]
+    counts[f"grover-{other}"] = {other: found_in_500, item: 500 - found_in_500}
+    result = score(counts)[size]
+    assert not result["passed"]
+    assert (result["worst_item"], result["worst"]) == (other, found_in_500 / 500)
+    assert result["worst"] - 3 * result["stderr"] < result["limit"]

@@ -2,7 +2,7 @@
 
 Agreed on 2026-12-23. The facts behind these decisions, with sources, are in [research.md](research.md).
 
-**Changed on 2026-12-31:** the hardware run moves from IBM to Tuna-9. Section 7 says what that changes in sections 2 and 4 to 6, and why. Sections 1 and 3 stay as they are.
+**Changed on 2026-12-31:** the hardware run moves from IBM to Tuna-9. Section 7 says what that changes in sections 2 and 4 to 6, and why. On the same day, the pass rule in section 3 became stricter: every item must beat the limit, not only the one found least often. Section 1 stays as it is.
 
 **What cannot change**
 - The pass criteria are fixed and committed before the hardware run. If the hardware misses one, the README says so and the criterion stays.
@@ -39,15 +39,17 @@ Agreed on 2026-12-23. The facts behind these decisions, with sources, are in [re
 
 ### Noisy simulation and hardware: must beat the limit
 
-A test passes if **the result minus 3 standard errors is above the limit**.
+A test passes if **the result, minus 3 standard errors, is above the limit**. Grover has one result for each item, and **every item, minus 3 of its own standard errors, must be above the limit**.
 
 | Test | Limit | Needed at 4,096 shots, at most |
 |---|---|---|
 | Bell: sum of the two correlation scores | 1 | about 1.07 |
-| Grover, 2 qubits, worst item | 50% | about 52.4% |
-| Grover, 3 qubits, worst item | 37.5% | about 39.8% |
+| Grover, 2 qubits, every item | 50% | about 52.4% |
+| Grover, 3 qubits, every item | 37.5% | about 39.8% |
 
-- The worst item decides the pass. The average is reported but cannot rescue a bad item.
+- The average is reported but cannot rescue a bad item.
+- The worst item is the one with the least left after subtracting its 3 standard errors. If that one passes, they all do.
+- **Changed on 2026-12-31**, before any prediction or hardware result existed. Until then, only the item found least often had to be above the limit. **Reason:** Tuna-9 could return fewer shots for some circuits. An item found more often, but in far fewer shots, could then miss the limit while the test still passed. If all items have the same number of shots, both rules give the same verdict.
 - Raw counts only. Nothing is corrected afterwards.
 - The same rule applies to noisy simulation and hardware. If the noisy simulation fails, the hardware job is not sent.
 - The README always shows the ideal value next to each measured value, so a pass is never read as matching the ideal.
@@ -101,7 +103,7 @@ The noisy simulation is run once for each of 16 fixed seeds: 0 to 11, 13, 14, 15
 > On a real IBM quantum computer, 3-qubit Grover found the marked item **X%** of the time, averaged over all 8 items (ideal 94.5%, best classical 37.5%, predicted Y%).
 
 - The choice is fixed. A disappointing result does not move the headline to another number.
-- The verdict sits beside it: passed or missed, decided by the worst item.
+- The verdict sits beside it: passed if every item beats the limit (section 3), otherwise missed.
 - It is always the hardware number. Until the job has run, the README says "hardware result pending".
 - The line under it names the backend and run date, since this is one run on one machine. It also explains that "best classical" means two oracle calls plus a final guess, and that we build the answer into the oracle.
 
@@ -166,7 +168,8 @@ Once counts come back, that result is final, however bad it is. Resubmitting is 
 Agreed on 2026-12-31, before any prediction or hardware result existed. The facts, with sources, are in [quantum-inspire.md](quantum-inspire.md).
 
 - **Changed:** the run moves from IBM to Tuna-9, a 9-qubit machine built by QuTech in Delft and offered through Quantum Inspire. **Reason:** the IBM account asks for a payment card.
-- **Unchanged:** what each test must prove, the pass rules, 4,096 shots per circuit, raw counts, the 16 seeds, one prediction per day, and the tolerances for Bell (0.10) and 2 qubits (5 points).
+- **Changed:** every item must beat the limit, not only the one found least often. Section 3 has the rule and the reason.
+- **Unchanged:** what each test must prove, the limits, the 3 standard errors, 4,096 shots per circuit, raw counts, the 16 seeds, one prediction per day, and the tolerances for Bell (0.10) and 2 qubits (5 points).
 - The IBM code and its commands stay in the repo. The Tuna-9 run has its own command, `tuna.py`.
 
 ### The 3-qubit prediction is a range
@@ -185,7 +188,7 @@ Agreed on 2026-12-31, before any prediction or hardware result existed. The fact
 - Each published number goes in as its median over the last 6 hours. The dashboard repeats a value until the next measurement, so a number that did not change in those 6 hours was not measured, and is not used.
 - Bell and the 2-qubit average keep one number each, the best guess, with their own tolerances.
 - A hit and beating the classical limit are separate verdicts.
-- The range is wide, typically 28 points. The README says so, and says how often it would hold if the CZ error is typical, or higher. Those numbers come from running `noise.py` on two weeks of dashboard values, 18 to 31 December 2026. That was a one-off check, so its script is not in the repo.
+- The range is wide, typically 28 points. The README says so, and says how often it would hold if the CZ error is typical, or higher. Those numbers come from [range_check.py](../range_check.py), which makes the range at 52 moments between 18 and 31 December 2026. The dashboard values it needs are saved in [data/](../data/README.md), so anyone can repeat it without a login.
 
 ### Which qubits, and when to send
 
@@ -212,7 +215,8 @@ Agreed on 2026-12-31, before any prediction or hardware result existed. The fact
 - Only one command with the login can run at a time. Two could overwrite each other's job IDs, and then send a circuit twice.
 - A circuit that returns counts is final, even with fewer than 4,096 shots.
 - Shots that can't be read stay in the raw counts and count as wrong.
-- Only a circuit without counts may be sent again, and only after its earlier job is confirmed failed or cancelled, never while that job is waiting or running. It is the same saved circuit, on the same day, after a new last look. A job that is "completed" but holds no counts is neither failed nor cancelled, so its circuit is not sent again. As in section 4, it does not block a prediction on a later day.
+- Only a circuit without counts may be sent again, and only after its earlier job is confirmed failed or cancelled, never while that job is waiting or running. It is the same saved circuit, on the same day, after a new last look.
+- If a job is "completed" but holds no counts, its circuit is not sent again. `fetch` still saves its counts if they come late. If none come, the test stays incomplete, and the README says why. As in section 4, such a job does not block a prediction on a later day. **Reason:** running a completed job again could look like a second try.
 - If an earlier job still returns counts, those are the ones that count.
 - The README lists every extra job.
 - If the day ends first, a test with a missing circuit is **incomplete** and gets no verdict. The other tests still count.
@@ -221,7 +225,7 @@ Agreed on 2026-12-31, before any prediction or hardware result existed. The fact
 
 > On Tuna-9, a real 9-qubit quantum computer built by QuTech in Delft, 3-qubit Grover found the marked item **X%** of the time, averaged over all 8 items (ideal 94.5%, best classical 37.5%, predicted before the run: A% to B%).
 >
-> **Beats the classical limit:** yes or no. What decides it: the worst of the 8 items, minus 3 standard errors, must be above 37.5%. The worst item, `abc`, was found W% of the time, which leaves V%.
+> **Beats the classical limit:** yes or no. What decides it: every one of the 8 items, minus 3 of its own standard errors, must be above 37.5%. By that measure, the worst item is `abc`: found W% of the time, which leaves V%.
 >
 > **Inside the predicted range:** yes or no, D points above or below the best guess of G%.
 
@@ -267,10 +271,11 @@ The rehearsal passes only if all of this is true. The marks are those of the ide
 | A range for 3 qubits | Measure the CZ error first, with a small extra job | More circuits and more rules, and still only good to about 10 points, because the chip drifts |
 | Send when the best guess passes | Wait until the low end passes too | It passed at only 4 of 49 moments |
 | Send again on the same day only | Send missing circuits the next day | One result would mix two days |
+| A "completed" circuit without counts is not sent again | Send it again on the same day | It could look like a second try, and its counts may only be late |
 | Only `Ry`, `Rz` and `CZ` | Leave out only `Rx`, and keep `H` | The result would depend on how the server breaks down `H` |
 | Send the committed texts with Quantum Inspire's login tool | Its Qiskit plugin | It needs Qiskit below 2.4, and this project uses 2.6.3. It would also write the texts again while sending |
 
-The 49 moments are from a first check while planning, on the same two weeks of dashboard values, all simulated. The numbers in the README are from a later check with the final code, at 52 moments.
+The 49 moments are from a first check while planning, on the same two weeks of dashboard values, all simulated. It was done before the final code existed, and its script is not in the repo. The numbers in the README are from [range_check.py](../range_check.py), which uses the final code, at 52 moments. There, the low end passed only once.
 
 ### Keeping the login out of the repo
 

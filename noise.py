@@ -87,7 +87,7 @@ class Machine(BackendV2):
 
     def __init__(self, found, row, case):
         super().__init__(name=f"{NAME} ({case})")
-        cz_share, t2 = CASES[case]
+        cz_share, t2 = CASES.get(case, case)  # a name, or a share and a T2 of its own
         names = [str(q) for q in row]
         self.start_errors = [found["start"][q] for q in names]
         self._target = Target(num_qubits=3, dt=NS, qubit_properties=[

@@ -570,6 +570,19 @@ def test_the_report_puts_the_result_the_range_the_waits_and_the_jobs_together(re
     assert "low end misses" not in tuna.report(ready.root)
 
 
+def test_the_report_says_why_a_test_is_incomplete_if_a_completed_job_gave_no_counts(ready, perfect):
+    file = tuna.plan_jobs(ready.root, ready.folder, 6, 4096, NAMES)
+    plan = read_json(file)
+    for job in went_out(plan):
+        job["counts"] = None if job["circuit"] == "grover-110" else perfect[job["circuit"]]
+    write_json(file, plan)
+    write_json(ready.root / "results" / "looks.json", [{"go": True}])
+    tuna.save_counts(ready.root)
+    text = tuna.report(ready.root)
+    assert "**incomplete**: `grover-110` returned no counts" in text
+    assert "**Why the 3-qubit Grover test is incomplete:**" in text
+
+
 # 7. the login
 
 

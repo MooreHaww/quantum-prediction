@@ -351,6 +351,19 @@ def test_a_failed_job_is_asked_again_in_case_it_still_returns_counts(jobs_file, 
     assert list(counts_in(jobs_file)) == ["bell-zz"]
 
 
+def test_a_completed_job_without_counts_is_not_sent_again_but_late_counts_are_still_saved(jobs_file, folder, names):
+    stand_in = StandIn()
+    qi.send(stand_in, jobs_file, folder)
+    on_time = stand_in.job
+    stand_in.job = lambda number: on_time(number) | ({"shots": None, "counts": None} if number == 9001 else {})
+    qi.fetch(stand_in, jobs_file)
+    assert every_job(jobs_file)[0]["status"] == "completed" and "bell-zz" not in counts_in(jobs_file)
+    assert qi.free_to_send(read_json(jobs_file), names) == []
+    stand_in.job = on_time
+    qi.fetch(stand_in, jobs_file)
+    assert "bell-zz" in counts_in(jobs_file)
+
+
 def test_unreadable_and_missing_shots_are_kept_exactly_as_they_come(jobs_file, folder):
     stand_in = StandIn()
     qi.send(stand_in, jobs_file, folder)

@@ -75,6 +75,13 @@ def test_the_noise_agrees_with_a_separate_exact_simulation(case):
     assert result["grover-3"]["average"] == pytest.approx(three, abs=0.005)
 
 
+def test_a_case_can_also_be_given_as_a_share_and_a_phase_time():
+    def counts(case):
+        return simulated(made_up(), (4, 2, 5), case, row_circuits()[:3], [1])
+
+    assert counts((0.35, "t2_echo")) == counts("best_guess") != counts((1.0, "t2_ramsey")) == counts("low")
+
+
 def test_without_noise_the_simulation_gives_the_ideal_result():
     result = score(simulated(perfect(), (4, 2, 5), "low", row_circuits(), [1]))
     assert (result["bell"]["value"], result["grover-2"]["worst"]) == (2, 1)
