@@ -240,6 +240,7 @@ Agreed on 2026-12-31, before any prediction or hardware result existed. The fact
 
 - **Only `Ry`, `Rz` and `CZ` gates.** `Rx` is reported to turn the wrong way on Tuna-9. Any other gate is refused.
 - **The exact text of all 14 circuits is committed and pushed together with the prediction.** `submit` refuses if anything it would send differs from that commit. The README links to the texts next to the diagrams, which show the circuits before they are fitted to the machine.
+- **Every qubit is measured into the bit with its own number.** The reason is under [How an answer is read](#how-an-answer-is-read).
 - **The lab's own reader must see what we simulated:** the same gates, qubits, order and measurements. This check runs on this PC.
 - **The server check is required before every sending.** Quantum Inspire's server prepares all 14 circuits for Tuna-9 without running them. Nothing is sent if this check is not available, or if any of these is not true:
   - What comes back does the same as what we sent, on the same qubits, with each result bit from the same qubit. How it is written may differ.
@@ -247,6 +248,24 @@ Agreed on 2026-12-31, before any prediction or hardware result existed. The fact
   - No gate in it turns a qubit around x, as `Rx` and `H` do.
   - The public record of Tuna-9 lists only one server step that changes circuits: replacing gates ("decomposition"). That is the step this check covers.
 - `.venv-qi`, a separate environment, holds Quantum Inspire's own tools. It only checks, sends and fetches. Simulation, prediction and scoring stay in `.venv`, which does not change. **Reason:** what is tested stays as it is, and only one small file, `qi.py`, uses the login.
+
+### How an answer is read
+
+**Added on 2026-12-31,** after the first rehearsal did not pass. No prediction or hardware result existed yet.
+
+An answer is a string of zeros and ones. Its places are counted from the right, starting at 0. What a place stands for depends on the machine:
+
+| Machine | Place 4 is | Source |
+|---|---|---|
+| Tuna-9 | bit 4, as the circuit assigns it | Quantum Inspire's page on the Tuna chips, under [Result format](https://www.quantum-inspire.com/kbase/tuna-operational-specifics/), read on 2026-12-31 |
+| QX emulator | qubit 4, whatever the circuit assigns | Its source code: [a result goes to the place of its qubit](https://github.com/QuTech-Delft/qx-simulator/blob/0.11.0/include/qx/quantum_state.hpp#L78-L79), and [only that record is handed over](https://github.com/QuTech-Delft/qx-simulator/blob/0.11.0/python/qxelarator.i#L33-L36) |
+
+[An independent test](https://github.com/hirokisnd/tuna-benchmark/blob/452b3748ae227a3d052c088ac54143d4cadb398f/README.md#bit-order-on-the-qx-emulator) on 2026-12-25 ran the same circuit on both machines and found the same difference. We have not tried it on Tuna-9 ourselves.
+
+- **Changed:** every qubit is measured into the bit with its own number, so qubit 4 always goes to bit 4. Before, it could go to bit 0. **Reason:** now both machines give the same string, so the rehearsal tests how the real answers are read.
+- The item's digits, from right to left, are the qubits in the order in which the circuit's text measures them.
+- An answer with a 1 at a qubit that is not measured, or with anything but zeros and ones, can't be read. It counts as wrong.
+- `results/jobs.json` keeps every answer as it came. `results/counts.json` holds the same counts with only the item's digits.
 
 ### The rehearsal
 
@@ -262,6 +281,7 @@ The rehearsal passes only if all of this is true. The marks are those of the ide
 | Grover, 2 qubits | every shot is the marked item |
 | Grover, 3 qubits | the marked item within 2 points of 94.53% |
 
+- **The first rehearsal, on 2026-12-31, did not pass.** The server check was fine, but no answer could be read, because we expected the simulator to order them by bit. The marks did not change. [Its record](../tests/rehearsal-2026-12-31.json) is kept, and a test compares our made-up simulator with it.
 - `submit` refuses until a rehearsal has passed with exactly the code that would send now.
 - A correct rehearsal misses these marks by bad luck about once in 700 times. It may be repeated, because no real result is involved, but the marks stay.
 
@@ -276,6 +296,7 @@ The rehearsal passes only if all of this is true. The marks are those of the ide
 | Send again on the same day only | Send missing circuits the next day | One result would mix two days |
 | A "completed" circuit without counts is not sent again | Send it again on the same day | It could look like a second try, and its counts may only be late |
 | Only `Ry`, `Rz` and `CZ` | Leave out only `Rx`, and keep `H` | The result would depend on how the server breaks down `H` |
+| Measure every qubit into the bit with its own number | Read each machine's answers in its own order | The rehearsal would not test how the real answers are read |
 | Send the committed texts with Quantum Inspire's login tool | Its Qiskit plugin | It needs Qiskit below 2.4, and this project uses 2.6.3. It would also write the texts again while sending |
 
 The 49 moments are from a first check while planning, on the same two weeks of dashboard values, all simulated. It was done before the final code existed, and its script is not in the repo. The numbers in the README are from [range_check.py](../range_check.py), which uses the final code, at 52 moments. There, the low end passed only once.

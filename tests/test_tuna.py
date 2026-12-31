@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 from datetime import datetime, timedelta, timezone
+from itertools import count
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,11 +15,11 @@ import pytest
 
 import qi
 import tuna
-from chip import row_circuits, to_text
+from chip import read_counts, row_circuits, to_text
 from circuits import all_circuits
 from private import read_json, write_json
 from rules import TOLERANCE, score
-from stand_in import dashboard, run_text
+from stand_in import SIMULATOR, TUNA_9, dashboard, run_text
 
 NOW = datetime(2027, 1, 2, 9, 30, tzinfo=timezone.utc)
 NAMES = [c.name for c in all_circuits()]
@@ -27,9 +28,15 @@ with_the_real_tools = pytest.mark.skipif(not PYTHON.exists(), reason="needs .ven
 
 
 @pytest.fixture(scope="module")
-def perfect():
-    """What a machine without errors would return for the 14 circuits."""
-    return {c.name: run_text(to_text(c, (4, 2, 5)), 4096) for c in row_circuits()}
+def returned():
+    """What Tuna-9 would return for the 14 circuits if it made no errors, the way it writes it."""
+    return {c.name: run_text(to_text(c, (4, 2, 5)), 4096, TUNA_9) for c in row_circuits()}
+
+
+@pytest.fixture(scope="module")
+def perfect(returned):
+    """The same counts, once they are read."""
+    return {c.name: read_counts(to_text(c, (4, 2, 5)), returned[c.name]) for c in row_circuits()}
 
 
 @pytest.fixture
@@ -125,6 +132,14 @@ def jobs(root, **changes):
     return plan
 
 
+def texts_of(plan, root):
+    """The 14 texts that were sent for this plan, in their place."""
+    folder = root / "predictions" / plan["prediction"]
+    folder.mkdir(parents=True)
+    tuna.write_texts(folder, row_circuits(), (4, 2, 5))
+    return folder
+
+
 @pytest.mark.parametrize(
     "state, complaint",
     [({"status": "running"}, "pending"), ({"status": "planned"}, "pending"), ({"status": None}, "pending"),
@@ -158,8 +173,43 @@ def test_a_later_prediction_must_say_why_without_personal_details(tmp_path, quic
 
 @pytest.fixture(scope="module")
 def rehearsed():
-    """What Quantum Inspire's simulator should return: 2,048 shots per circuit, without noise."""
-    return {c.name: run_text(to_text(c, (4, 2, 5)), 2048) for c in row_circuits()}
+    """What Quantum Inspire's simulator should return, once it is read: 2,048 shots per circuit, without noise."""
+    texts = {c.name: to_text(c, (4, 2, 5)) for c in row_circuits()}
+    return {name: read_counts(text, run_text(text, 2048, SIMULATOR)) for name, text in texts.items()}
+
+
+def test_the_made_up_simulator_answers_like_the_real_one():
+    """The real answers are those of the rehearsal of 2026-12-31. It did not pass, because we expected another order.
+
+    Back then, every text measured into the bits 0, 1 and 2, whatever the qubits were.
+    """
+    real = read_json(Path(__file__).parent / "rehearsal-2026-12-31.json")["counts"]
+    for circuit in row_circuits():
+        bit = count()
+        sent = re.sub(r"b\[\d+\] =", lambda _: f"b[{next(bit)}] =", to_text(circuit, (4, 2, 5)))
+        made_up = run_text(sent, 2048, SIMULATOR)
+        assert set(made_up) == set(real[circuit.name])
+        assert all(abs(n - real[circuit.name][string]) < 0.03 * 2048 for string, n in made_up.items())
+
+
+def test_the_made_up_machines_order_their_answers_as_the_real_ones_do():
+    """This was tried on both real machines on 2026-12-25 (docs/decisions.md, section 7). Only qubit 0 is 1."""
+    text = "qubit[2] q\nbit[2] b\nRy(3.1415926536) q[0]\nb[0] = measure q[1]\nb[1] = measure q[0]\n"
+    assert run_text(text, 200, SIMULATOR) == {"01": 200}  # by qubit
+    assert run_text(text, 200, TUNA_9) == {"10": 200}  # by bit
+
+
+@pytest.mark.parametrize("machine", [SIMULATOR, TUNA_9], ids=["simulator", "Tuna-9"])
+def test_the_answers_of_both_machines_are_read_the_right_way(tmp_path, machine):
+    """From the saved answers to the pass mark, the same way as in the real run."""
+    plan = jobs(tmp_path, status="completed")
+    folder = texts_of(plan, tmp_path)
+    for job in plan["batches"][0]["jobs"]:
+        job["counts"] = run_text((folder / f"{job['circuit']}.cq").read_text(encoding="utf-8"), 2048, machine)
+    write_json(tmp_path / "results" / "jobs.json", plan)
+    tuna.save_counts(tmp_path)
+    assert tuna.rehearsal_problems(read_json(tmp_path / "results" / "counts.json")["counts"]) == []
+    assert read_json(tmp_path / "results" / "jobs.json") == plan  # every answer stays as it came
 
 
 def test_a_rehearsal_that_matches_theory_passes(rehearsed):
@@ -235,7 +285,7 @@ def git(folder, *args):
 
 
 @pytest.fixture(scope="module")
-def ready_once(tmp_path_factory, perfect):
+def ready_once(tmp_path_factory, perfect, rehearsed):
     """A repo in which today's prediction and its 14 texts are committed together and pushed, after a rehearsal."""
     both = tmp_path_factory.mktemp("ready")
     root, folder = both / "work", both / "work" / "predictions" / "2027-01-02-Tuna-9"
@@ -247,7 +297,7 @@ def ready_once(tmp_path_factory, perfect):
         "low_end_misses": [],
     }
     write_json(folder / "prediction.json", prediction)
-    tuna.record_rehearsal(root, NOW, {c.name: run_text(to_text(c, (4, 2, 5)), 2048) for c in row_circuits()})
+    tuna.record_rehearsal(root, NOW, rehearsed)
     subprocess.run(["git", "init", "--bare", str(both / "remote")], check=True, capture_output=True)
     subprocess.run(["git", "init", "-b", "main", str(root)], check=True, capture_output=True)
     git(root, "config", "user.name", "test")
@@ -477,7 +527,8 @@ def test_the_counts_are_saved_for_the_readme_as_far_as_they_are_there(tmp_path):
     tuna.save_counts(tmp_path)
     assert not (tmp_path / "results" / "counts.json").exists()
 
-    plan = jobs(tmp_path, status="completed", counts={"00": 4096})
+    plan = jobs(tmp_path, status="completed", counts={"000000000": 4096})
+    texts_of(plan, tmp_path)
     plan["batches"][0]["jobs"][3]["counts"] = None
     plan["batches"][0]["started"] = "2027-01-01T10:20:00+00:00"
     plan["batches"].append(plan["batches"][0] | {"started": "2027-01-01T10:10:00+00:00", "jobs": []})
@@ -548,13 +599,13 @@ def test_the_state_of_the_run_says_what_is_missing_and_what_may_be_sent_again(re
     assert "grover-111: never went out" in text and text.endswith("submit command: grover-01, grover-111")
 
 
-def test_the_report_puts_the_result_the_range_the_waits_and_the_jobs_together(ready, perfect):
+def test_the_report_puts_the_result_the_range_the_waits_and_the_jobs_together(ready, returned):
     file = tuna.plan_jobs(ready.root, ready.folder, 6, 4096, NAMES)
     plan = read_json(file)
     for number, batch in enumerate(plan["batches"]):
         batch |= {"id": 501 + number, "sent": "2027-01-02T10:00:00+00:00", "started": "2027-01-02T10:05:00+00:00"}
         for job in batch["jobs"]:
-            job["counts"] = perfect[job["circuit"]]
+            job["counts"] = returned[job["circuit"]]
     write_json(file, plan)
     write_json(ready.root / "results" / "looks.json", [{"go": False}, {"go": True}])
     write_json(ready.folder / "prediction.json", ready.prediction | {"low_end_misses": ["grover-3"]})
@@ -570,11 +621,11 @@ def test_the_report_puts_the_result_the_range_the_waits_and_the_jobs_together(re
     assert "low end misses" not in tuna.report(ready.root)
 
 
-def test_the_report_says_why_a_test_is_incomplete_if_a_completed_job_gave_no_counts(ready, perfect):
+def test_the_report_says_why_a_test_is_incomplete_if_a_completed_job_gave_no_counts(ready, returned):
     file = tuna.plan_jobs(ready.root, ready.folder, 6, 4096, NAMES)
     plan = read_json(file)
     for job in went_out(plan):
-        job["counts"] = None if job["circuit"] == "grover-110" else perfect[job["circuit"]]
+        job["counts"] = None if job["circuit"] == "grover-110" else returned[job["circuit"]]
     write_json(file, plan)
     write_json(ready.root / "results" / "looks.json", [{"go": True}])
     tuna.save_counts(ready.root)
@@ -583,11 +634,12 @@ def test_the_report_says_why_a_test_is_incomplete_if_a_completed_job_gave_no_cou
     assert "**Why the 3-qubit Grover test is incomplete:**" in text
 
 
-def test_a_circuit_with_fewer_shots_is_saved_and_named_with_its_number_but_not_sent_again(ready, perfect):
+def test_a_circuit_with_fewer_shots_is_saved_and_named_with_its_number_but_not_sent_again(ready, returned):
     file = tuna.plan_jobs(ready.root, ready.folder, 6, 4096, NAMES)
     plan, few = read_json(file), {"bell-xx": {"00": 250, "11": 249}, "grover-110": {"110": 3000}}
+    answers = {"bell-xx": {"000000000": 250, "000010100": 249}, "grover-110": {"000010100": 3000}}
     for job in went_out(plan):
-        job["counts"] = few.get(job["circuit"], perfect[job["circuit"]])
+        job["counts"] = answers.get(job["circuit"], returned[job["circuit"]])
     write_json(file, plan)
     write_json(ready.root / "results" / "looks.json", [{"go": True}])
     tuna.save_counts(ready.root)

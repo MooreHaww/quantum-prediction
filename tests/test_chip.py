@@ -8,7 +8,7 @@ import pytest
 from qiskit import QuantumCircuit
 
 import chip
-from chip import chip_problems, row_circuits, to_text
+from chip import chip_problems, read_counts, row_circuits, steps, to_text
 from circuits import all_circuits, ideal_distribution
 from hardware import two_qubit_depth
 from ideal import exact_probabilities, ideal_problems
@@ -48,18 +48,40 @@ def test_a_gate_that_turns_the_wrong_way_would_not_change_the_result(circuits, b
             assert after.get(item, 0) == pytest.approx(before.get(item, 0), abs=1e-9)
 
 
-def test_a_circuit_is_written_as_text_on_the_chosen_qubits():
+def small():
+    """Its bit 0 is on the third qubit of the row, and its bit 1 on the second."""
     circuit = QuantumCircuit(3, 2, name="small")
     circuit.rz(pi / 2, 2)
     circuit.ry(-pi / 4, 1)
     circuit.cz(1, 2)
     circuit.barrier(1, 2)
-    circuit.measure([1, 2], [0, 1])
-    assert to_text(circuit, (4, 2, 5)) == (
-        "version 3.0\n\nqubit[9] q\nbit[2] b\n\n"
+    circuit.measure([1, 2], [1, 0])
+    return circuit
+
+
+def test_a_circuit_is_written_as_text_on_the_chosen_qubits_and_each_is_measured_into_the_bit_with_its_number():
+    assert to_text(small(), (4, 2, 5)) == (
+        "version 3.0\n\nqubit[9] q\nbit[9] b\n\n"
         "Rz(1.5707963268) q[5]\nRy(-0.7853981634) q[2]\nCZ q[2], q[5]\n"
-        "barrier q[2]\nbarrier q[5]\nb[0] = measure q[2]\nb[1] = measure q[5]\n"
+        "barrier q[2]\nbarrier q[5]\nb[5] = measure q[5]\nb[2] = measure q[2]\n"
     )
+    assert steps(small(), (4, 2, 5))[-2:] == [["measure", [5], 5], ["measure", [2], 2]]
+
+
+def test_an_answer_is_read_by_qubit_and_written_in_the_order_of_the_circuits_own_bits():
+    answer = {"000000000": 1, "000100000": 2, "000000100": 3, "000100100": 4}  # none, qubit 5, qubit 2, both
+    assert read_counts(to_text(small(), (4, 2, 5)), answer) == {"00": 1, "01": 2, "10": 3, "11": 4}
+
+
+def test_zeros_that_are_missing_on_the_left_change_nothing():
+    assert read_counts(to_text(small(), (4, 2, 5)), {"000000100": 3, "100": 1}) == {"10": 4}
+
+
+@pytest.mark.parametrize("answer", ["000000001", "0000-10100", "0-1", "0000000100", "01", "10", "11", "001000000"])
+def test_an_answer_that_does_not_fit_counts_as_wrong_and_is_never_taken_for_an_item(answer):
+    """A 1 at a qubit that is not measured, a -1, too many places, what only looks like an item, or the order turned round."""
+    counts = {"000000100": 3, answer: 5}
+    assert read_counts(to_text(small(), (4, 2, 5)), counts) == {"10": 3, f"unreadable {answer}": 5}
 
 
 @pytest.mark.parametrize("gate", ["rx", "h", "x", "cx", "reset"])

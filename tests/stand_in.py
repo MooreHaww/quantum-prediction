@@ -15,6 +15,7 @@ from ideal import exact_probabilities
 
 ACCESS = "made-up-access"
 USER_NUMBER = 987654  # stands for personal details in the answers, so it must never be saved
+TUNA_9, SIMULATOR = 6, 1  # what a job is sent to, by number
 TIME = "2027-01-02T09:{:02}:00.000000Z"
 
 
@@ -40,21 +41,33 @@ def dashboard(**changes):
     return history
 
 
-def run_text(text, shots):
-    """Shots per result for one circuit text on a perfect machine, with bit 0 on the right."""
-    circuit = None
+def run_text(text, shots, machine):
+    """Shots per result for one circuit text on a perfect machine, written the way that machine writes them.
+
+    Tuna-9 gives one place per bit of the register, as the circuit assigns them. The lab's simulator gives one place
+    per qubit and ignores what the circuit assigns. Both count from the right, and a place that is never measured is 0.
+    The sources are in docs/decisions.md, section 7.
+    """
+    by_bit, places = machine == TUNA_9, []
     for line in text.splitlines():
         if m := re.fullmatch(r"qubit\[(\d+)\] q", line):
             qubits = int(m[1])
         elif m := re.fullmatch(r"bit\[(\d+)\] b", line):
-            circuit = QuantumCircuit(qubits, int(m[1]))
+            width = int(m[1]) if by_bit else qubits
+            circuit = QuantumCircuit(qubits, width)
         elif m := re.fullmatch(r"R([yz])\((-?[\d.]+)\) q\[(\d+)\]", line):
             getattr(circuit, "r" + m[1])(float(m[2]), int(m[3]))
         elif m := re.fullmatch(r"CZ q\[(\d+)\], q\[(\d+)\]", line):
             circuit.cz(int(m[1]), int(m[2]))
         elif m := re.fullmatch(r"b\[(\d+)\] = measure q\[(\d+)\]", line):
-            circuit.measure(int(m[2]), int(m[1]))
-    counts = {bits: round(chance * shots) for bits, chance in exact_probabilities(circuit).items()}
+            places.append(int(m[1] if by_bit else m[2]))
+            circuit.measure(int(m[2]), places[-1])
+
+    def written(values):  # of only the measured places, the lowest on the right
+        value = dict(zip(sorted(places), reversed(values)))
+        return "".join(value.get(place, "0") for place in reversed(range(width)))
+
+    counts = {written(values): round(chance * shots) for values, chance in exact_probabilities(circuit).items()}
     counts[max(counts, key=counts.get)] += shots - sum(counts.values())
     return {bits: n for bits, n in counts.items() if n}
 
@@ -114,7 +127,8 @@ class StandIn:
 
     def job(self, number):
         job = self.jobs[number]
-        counts = run_text(job["text"], job["asked"]) if job["status"] == "completed" else None
+        machine = self.batches[job["batch"]]["backend"]
+        counts = run_text(job["text"], job["asked"], machine) if job["status"] == "completed" else None
         return {"status": job["status"], "shots": job["asked"] if counts else None, "counts": counts}
 
     def compiled(self, text, backend):

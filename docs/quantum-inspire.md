@@ -13,7 +13,7 @@ How to read this file:
 
 ## Summary
 
-**Update, 2026-12-31:** the IBM account asks for a payment card, so the run moved to Tuna-9 after all. What was decided, and what the code does about the problems listed below, is in [decisions.md, section 7](decisions.md#7-the-hardware-run-on-tuna-9). The rest of this file is as it was checked on 2026-12-24.
+**Update, 2026-12-31:** the IBM account asks for a payment card, so the run moved to Tuna-9 after all. What was decided, and what the code does about the problems listed below, is in [decisions.md, section 7](decisions.md#7-the-hardware-run-on-tuna-9). The rest of this file is as it was checked on 2026-12-24, except for corrections that show their own date.
 
 **Don't switch now. Keep IBM as the plan and Tuna-9 as the backup.** The reasons are in [section 8](#8-switch-or-dont).
 
@@ -27,7 +27,7 @@ How to read this file:
 8. **Two open user reports could spoil the run.** One says Tuna-9 runs `Rx` with the wrong sign, without any error message. The other says one unreadable bit can make the plugin fail to read the results. See section 5.
 9. **Login tokens are saved as plain text** in `C:\Users\<you>\.quantuminspire\config.json`. The project's `private.py` does not recognise them, and `.gitignore` has no entry for that folder.
 10. **The server always compiles.** Circuits that already use native gates and connected pairs should pass unchanged, except that angles are rounded to 5°.
-11. **No error correction or readout correction by default,** and the bit order is the same as Qiskit's.
+11. **No error correction or readout correction by default,** and the bit order is the same as Qiskit's. **Corrected on 2026-12-31:** that holds for the Tuna chips, but not for the QX emulator ([section 5](#5-running-the-job)).
 12. **Our circuits fit, just.** The 3-qubit ones have a two-qubit depth of 40 on Tuna-9, exactly the limit. Bell and 2-qubit Grover would very likely pass. 3-qubit Grover probably would, but only on well-chosen qubits.
 13. **Free, for non-commercial use.** Uploaded circuits may be reused and shared by TU Delft.
 
@@ -292,7 +292,7 @@ The reason is in the source: Aer takes errors only from the Target's gate and me
 | Gates the plugin accepts for Tuna | `cz`, `h`, `id`, `rx`, `ry`, `rz`, `s`, `sdg`, `t`, `tdg`, `x`, `y`, `z`, `delay`, `reset`, `measure`, `barrier` [DERIVED]. **`sx` is refused** | [instruction_mapping.py L1-23](https://github.com/QuTech-Delft/qiskit-quantuminspire/blob/0.18.7/qiskit_quantuminspire/mapping/instruction_mapping.py#L1-L23) |
 | Circuit width | Must equal the number of qubits on the chip | [Executing, read 2026-12-24](https://www.quantum-inspire.com/kbase/executing-your-algorithm/) |
 | Correction or mitigation by default? | No. Results are not normalised | [FAQ, read 2026-12-24](https://www.quantum-inspire.com/faq/) |
-| Bit order | Same as Qiskit: bit 0 is the rightmost | [Bit register, read 2026-12-24](https://www.quantum-inspire.com/kbase/binary-register/) |
+| Bit order | Same as Qiskit: bit 0 is the rightmost. **Corrected on 2026-12-31:** only on the Tuna chips. The QX emulator puts qubit 0 there and ignores the bits a circuit assigns, see [decisions.md](decisions.md#how-an-answer-is-read) | [Bit register, read 2026-12-24](https://www.quantum-inspire.com/kbase/binary-register/), [Tuna result format, read 2026-12-31](https://www.quantum-inspire.com/kbase/tuna-operational-specifics/), [QX source](https://github.com/QuTech-Delft/qx-simulator/blob/0.11.0/include/qx/quantum_state.hpp#L78-L79) |
 | Job ID | Whole numbers: `job.batch_job_id`, plus one ID per circuit. Qiskit's usual `job.job_id()` stays empty [DERIVED] | [qi_jobs.py L91-95, L235, L244](https://github.com/QuTech-Delft/qiskit-quantuminspire/blob/0.18.7/qiskit_quantuminspire/qi_jobs.py#L91-L95) |
 | Fetch later from a new process? | Yes. Save with `job.serialize(path)`, load with `QIJob.deserialize(provider, path)` | [qi_jobs.py L412-463](https://github.com/QuTech-Delft/qiskit-quantuminspire/blob/0.18.7/qiskit_quantuminspire/qi_jobs.py#L412-L463) |
 | Waiting for results | `result()` gives up after 60 s unless you pass a longer `timeout` | [qi_jobs.py L465-473](https://github.com/QuTech-Delft/qiskit-quantuminspire/blob/0.18.7/qiskit_quantuminspire/qi_jobs.py#L465-L473) |

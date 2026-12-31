@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import pytest
 
 import qi
-from chip import row_circuits, steps, to_text
+from chip import read_counts, row_circuits, steps, to_text
 from private import read_json, write_json
 from rules import score
 from stand_in import ACCESS, USER_NUMBER, StandIn, serve
@@ -88,6 +88,11 @@ def counts_in(file):
     return {job["circuit"]: job["counts"] for job in every_job(file) if job["counts"]}
 
 
+def read_in(file, folder):
+    """The saved counts, read with the texts that were sent."""
+    return {name: read_counts((folder / f"{name}.cq").read_text(encoding="utf-8"), c) for name, c in counts_in(file).items()}
+
+
 # 1. what would be sent is what was simulated
 
 
@@ -108,7 +113,7 @@ def test_any_change_to_a_text_is_noticed(tmp_path, circuits):
         "other-angle": text.replace("Ry(1.5707963268)", "Ry(1.6580627894)", 1).splitlines(),
         "other-qubit": text.replace("CZ q[4], q[2]", "CZ q[4], q[1]", 1).splitlines(),
         "other-gate": text.replace("Ry(1.5707963268)", "Rx(1.5707963268)", 1).splitlines(),
-        "other-bits": text.replace("b[0] =", "b[9] =").replace("b[1] =", "b[0] =").replace("b[9] =", "b[1] =").splitlines(),
+        "other-bits": text.replace("b[2] =", "b[9] =").replace("b[4] =", "b[2] =").replace("b[9] =", "b[4] =").splitlines(),
         "gate-missing": [*lines[:first_cz], *lines[first_cz + 1:]],
         "unchanged": lines,
     }
@@ -135,7 +140,7 @@ def test_the_server_check_compares_what_each_circuit_does_not_how_it_is_written(
         "grover-000": [text["grover-000"].replace(cz, f"{cz}\n{cz}\n{cz}", 1)],
         "grover-001": [text["grover-001"].replace("Ry(1.5707963268)", "Ry(1.6580627894)", 1)],
         "grover-010": [text["grover-010"].replace("q[4]", "q[1]")],
-        "grover-011": [text["grover-011"].replace("b[0]", "b[9]").replace("b[1]", "b[0]").replace("b[9]", "b[1]")],
+        "grover-011": [text["grover-011"].replace("b[2]", "b[9]").replace("b[4]", "b[2]").replace("b[9]", "b[4]")],
         "grover-100": [text["grover-100"], text["grover-101"]],
         # the same gates, but not at the same moment
         "bell-zz": [text["bell-zz"].replace(cz, f"{cz}\nreset q[4]", 1)],
@@ -322,7 +327,8 @@ def test_fetched_counts_are_read_in_the_right_bit_order(jobs_file, folder):
     stand_in = StandIn()
     qi.send(stand_in, jobs_file, folder)
     qi.fetch(stand_in, jobs_file)
-    counts = counts_in(jobs_file)
+    assert counts_in(jobs_file)["grover-10"] == {"000000100": 4096}  # saved as it came: only qubit 2 is 1
+    counts = read_in(jobs_file, folder)
     assert all(test["passed"] for test in score(counts).values())
     assert counts["grover-10"] == {"10": 4096}
 
@@ -386,7 +392,7 @@ def test_the_real_login_tool_sends_and_fetches_and_nothing_personal_is_saved(job
     fetched = tool.run("fetch", jobs_file)
     assert fetched.returncode == 0, fetched.stdout + fetched.stderr
     assert [b["status"] for b in stand_in.batches.values()] == ["finished"] * 3
-    assert all(test["passed"] for test in score(counts_in(jobs_file)).values())
+    assert all(test["passed"] for test in score(read_in(jobs_file, folder)).values())
 
     saved = read_json(jobs_file)
     assert set(saved) == {"backend_type_id", "shots", "batches"}

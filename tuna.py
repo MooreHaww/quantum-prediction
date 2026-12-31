@@ -21,7 +21,7 @@ from pathlib import Path
 from statistics import median
 from time import sleep
 
-from chip import NAME, chip_problems, read_record, row_circuits, steps, to_text
+from chip import NAME, chip_problems, read_counts, read_record, row_circuits, steps, to_text
 from circuits import SHOTS, all_circuits, ideal_distribution
 from hardware import circuit_problems
 from ideal import ideal_problems, sampled_ok
@@ -360,12 +360,19 @@ def state_text(plan):
     return "\n".join(lines)
 
 
+def readable_counts(root, plan):
+    """The counts of every circuit, read with the text that was sent. jobs.json keeps every answer as it came."""
+    texts = root / "predictions" / plan["prediction"]
+    return {name: read_counts((texts / f"{name}.cq").read_text(encoding="utf-8"), counts)
+            for name, counts in final_counts(plan).items()}
+
+
 def save_counts(root):
     """The counts in the form that report and figures read. Nothing is saved while there are none."""
     plan = read_json(root / "results" / "jobs.json")
     started = [b["started"] or b["sent"] for b in plan["batches"] if any(j["counts"] for j in b["jobs"])]
     if started:
-        saved = {"backend": NAME, "started": min(started), "counts": final_counts(plan)}
+        saved = {"backend": NAME, "started": min(started), "counts": readable_counts(root, plan)}
         write_json(root / "results" / "counts.json", saved)
 
 
@@ -401,8 +408,9 @@ def rehearse(root):
     if simulator["is_hardware"]:
         raise SystemExit(f"Stopped: {SIMULATOR} is listed as a real machine")
     with tempfile.TemporaryDirectory() as place:
-        folder = Path(place) / "rehearsal"
-        folder.mkdir()
+        place = Path(place)
+        folder = place / "predictions" / "rehearsal"
+        folder.mkdir(parents=True)
         write_texts(folder, circuits, REHEARSAL_ROW)
         check_texts(folder, circuits, REHEARSAL_ROW)
         chip = read_record(NAME)
@@ -410,15 +418,16 @@ def rehearse(root):
         print(f"The server check for {NAME}. Nothing runs on it.")
         qi_tool("compile", folder, chip["id"])
         names = [c.name for c in circuits]
-        file = plan_jobs(folder.parent, folder, simulator["id"], REHEARSAL_SHOTS, names)
+        file = plan_jobs(place, folder, simulator["id"], REHEARSAL_SHOTS, names)
         qi_tool("send", file, folder)
         print("Waiting for the simulator, for at most 10 minutes.")
         for _ in range(60):
-            plan = settle(folder.parent)
+            plan = settle(place)
             if len(final_counts(plan)) + len(free_to_send(plan, names)) == len(names):
                 break
             sleep(10)
-    problems = record_rehearsal(root, utc_now(), final_counts(plan))
+        counts = readable_counts(place, plan)
+    problems = record_rehearsal(root, utc_now(), counts)
     stop_if("The rehearsal did not pass. The counts are in results/rehearsal.json", problems)
     print("The rehearsal passed. Commit and push results/rehearsal.json.")
 

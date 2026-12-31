@@ -206,7 +206,7 @@ The login is saved in the `.quantuminspire` folder in your own home folder, neve
 2. Commit the new folder in `predictions/`, everything in one commit, and push it.
 3. Log in. `.venv\Scripts\python tuna.py submit <prediction folder name>` checks everything, asks the server about the circuits again, and takes a **last look** at the newest numbers. Then it shows how much time is left, asks once, and sends the three jobs.
 4. **Right after sending**, commit and push `results/`. That keeps the job IDs safe, and stops another copy of this repo from sending the run again.
-5. `.venv\Scripts\python tuna.py fetch` saves the raw counts of every circuit that is done. Commit and push `results/`.
+5. `.venv\Scripts\python tuna.py fetch` saves the raw counts of every circuit that is done: in `results/jobs.json` exactly as they came, and in `results/counts.json` with only the digits of the item ([how an answer is read](docs/decisions.md#how-an-answer-is-read)). Commit and push `results/`.
 6. `.venv\Scripts\python tuna.py report` prints the result for this README, and `.venv\Scripts\python run.py figures` redraws the histograms from the hardware counts.
 7. Log out.
 
@@ -281,7 +281,7 @@ If you are not sure, keep the file. Deleting it while IBM has the job allows a s
 | `hardware.py` | Fitting circuits to a machine, and the job settings |
 | `prediction.py`, `rules.py` | Saving the prediction, the pass rules and the scoring |
 | `tuna.py` | The Tuna-9 run: rehearsal, prediction, checks, sending and fetching |
-| `chip.py`, `noise.py` | The circuits as Tuna-9 gets them, and its published noise |
+| `chip.py`, `noise.py` | The circuits as Tuna-9 gets them, how an answer is read, and its published noise |
 | `range_check.py`, [data/](data/README.md) | The check behind the numbers on the 3-qubit range, and the published numbers it starts from |
 | `qi.py` | Everything that needs Quantum Inspire's own tools or a login, run in `.venv-qi` |
 | `job.py`, `run.py` | The IBM job and its checks, and the commands around it |

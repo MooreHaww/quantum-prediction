@@ -1,12 +1,14 @@
 """Tuna-9: our 14 circuits with only Ry, Rz and CZ gates, and the text that is sent (docs/decisions.md, section 7)."""
 
 import json
+import re
 import urllib.request
+from collections import Counter
 from math import degrees, pi
 
 from qiskit.transpiler import CouplingMap, generate_preset_pass_manager
 
-from circuits import SEED, SHOTS, all_circuits
+from circuits import ITEMS, SEED, SHOTS, all_circuits
 from qi import CHECKED_STAGE, CIRCUITS_PER_JOB, OFFICIAL
 
 NAME = "Tuna-9"
@@ -36,14 +38,23 @@ def row_circuits():
     return circuits
 
 
+def in_order(circuit):
+    """The circuit's instructions, with its measurements last, in the order of its own bits. read_counts needs that order."""
+    return sorted(circuit.data, key=lambda s: circuit.find_bit(s.clbits[0]).index if s.clbits else -1)
+
+
 def to_text(circuit, row):
-    """The circuit in cQASM 3, Quantum Inspire's own language, on the real qubits in row."""
-    lines = ["version 3.0", "", f"qubit[{QUBITS}] q", f"bit[{circuit.num_clbits}] b", ""]
-    for s in circuit.data:
+    """The circuit in cQASM 3, Quantum Inspire's own language, on the real qubits in row.
+
+    Every qubit is measured into the bit with its own number. Tuna-9 orders its answers by bit and the lab's simulator
+    orders them by qubit, so this way both give the same answer.
+    """
+    lines = ["version 3.0", "", f"qubit[{QUBITS}] q", f"bit[{QUBITS}] b", ""]
+    for s in in_order(circuit):
         name = s.operation.name
         qubits = [f"q[{row[circuit.find_bit(q).index]}]" for q in s.qubits]
         if name == "measure":
-            lines.append(f"b[{circuit.find_bit(s.clbits[0]).index}] = measure {qubits[0]}")
+            lines.append(f"{qubits[0].replace('q', 'b')} = measure {qubits[0]}")
         elif name == "barrier":
             lines += [f"barrier {q}" for q in qubits]
         elif name in TEXT:
@@ -57,18 +68,35 @@ def to_text(circuit, row):
 def steps(circuit, row):
     """The circuit as [gate, qubits, angle in degrees or measured bit]. qi.py reads a text back in the same form."""
     found = []
-    for s in circuit.data:
+    for s in in_order(circuit):
         name, value = s.operation.name, None
         qubits = [row[circuit.find_bit(q).index] for q in s.qubits]
         if name == "barrier":
             found += [[name, [q], None] for q in qubits]
             continue
         if name == "measure":
-            value = circuit.find_bit(s.clbits[0]).index
+            value = qubits[0]
         elif s.operation.params:
             value = round(degrees(s.operation.params[0]) % 360, 4) % 360
         found.append([TEXT.get(name, name), qubits, value])
     return found
+
+
+def read_counts(text, counts):
+    """A machine's answer to this text, with only the circuit's own bits, as theory writes them.
+
+    In an answer, place q from the right is qubit q, and a qubit that is not measured is 0. Anything else is unreadable.
+    It keeps its shots under a name that is no item, so it counts as wrong.
+    """
+    qubits = [int(q) for q in re.findall(r"= measure q\[(\d+)\]", text)]  # those of the circuit's bits 0, 1 and 2
+    readable = {}
+    for item in ITEMS[len(qubits)]:
+        value = dict(zip(qubits, reversed(item)))
+        readable["".join(value.get(q, "0") for q in reversed(range(QUBITS)))] = item
+    read = Counter()
+    for answer, shots in counts.items():
+        read[readable.get(answer.zfill(QUBITS), f"unreadable {answer}")] += shots
+    return dict(read)
 
 
 def read_record(name):
