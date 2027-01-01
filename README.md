@@ -1,8 +1,16 @@
 # Grover's search on a real quantum computer, predicted first
 
-**Hardware result pending.** The run has not happened yet, so every result below comes from a simulator.
+> On Tuna-9, a real 9-qubit quantum computer built by QuTech in Delft, 3-qubit Grover found the marked item **53.3%** of the time, averaged over all 8 items (ideal 94.5%, best classical 37.5%, [predicted before the run](../../commit/61ce4e86bd45af4da9daf2c8cd95431339d42b2b): 45.3% to 69.4%).
+>
+> **Beats the classical limit:** yes. What decides it: every one of the 8 items needs at least 1,000 shots and, minus 3 of its own standard errors, must be above 37.5%. By that measure, the worst item is `111`: found 49.5% of the time, which leaves 47.1%.
+>
+> **Inside the predicted range:** yes, 10.7 points below the best guess of 64.0%.
 
-This project runs two experiments on Tuna-9, a real 9-qubit quantum computer built by QuTech in Delft: a Bell state, and Grover's search on 2 and 3 qubits for every possible item. The pass rules are fixed in advance, and the hardware result is predicted and published before anything is sent.
+<sub>Run on 2026-12-31 on qubits 4, 2 and 5, through Quantum Inspire. "Best classical" means two oracle calls plus a final guess. This is not a practical speedup: we build the answer into the oracle ourselves.</sub>
+
+All three tests passed, and all three scored predictions were hits. The details are under [Result on Tuna-9](#result-on-tuna-9).
+
+This project runs two experiments on Tuna-9, a real 9-qubit quantum computer built by QuTech in Delft: a Bell state, and Grover's search on 2 and 3 qubits for every possible item. The pass rules were fixed in advance, and the hardware result was predicted and published before anything was sent.
 
 ## Why this project exists
 
@@ -11,7 +19,7 @@ It is easy to run a quantum circuit, look at the result, and then decide that it
 - Are the two qubits of a Bell state entangled, or only correlated?
 - Does Grover's search find the marked item more often than any classical strategy could with the same number of oracle calls?
 
-What counts as a yes is written down in [docs/decisions.md](docs/decisions.md) before the run. There is one hardware run, and counts that come back are final. If the run misses a pass rule or the prediction, this README will say so.
+What counts as a yes was written down in [docs/decisions.md](docs/decisions.md) before the run. There was one hardware run, and its counts are final. If it had missed a pass rule or the prediction, this README would say so.
 
 ## What I wanted to learn
 
@@ -58,6 +66,42 @@ Passing does not mean matching the ideal. Counts are raw, with no error correcti
 
 **What this does not show:** the Bell result is not a loophole-free test of quantum nonlocality. Grover here is not a practical speedup, because we build the answer into the oracle ourselves.
 
+## Result on Tuna-9
+
+| Test | Ideal | Measured | Limit to beat | Result | Predicted | Prediction |
+|---|---|---|---|---|---|---|
+| Bell, sum of the two correlation scores | 2.00 | 1.88 | 1.00 | **passed** | 1.89 | hit (-0.01) |
+| Grover, 2 qubits, average | 100.0% | 95.4% | - | - | 96.3% | hit (-0.8 points) |
+| Grover, 2 qubits, worst item (`11`) | 100.0% | 94.8% | 50.0% | **passed** | 96.2% | not scored |
+| Grover, 3 qubits, average | 94.5% | 53.3% | - | - | 45.3% to 69.4%, best guess 64.0% | hit (-10.7 points) |
+| Grover, 3 qubits, worst item (`111`) | 94.5% | 49.5% | 37.5% | **passed** | 63.3% | not scored |
+
+**Both [questions](#why-this-project-exists) get a yes.** The two qubits of the Bell state were entangled, and Grover's search beat the classical limit for every item, on 2 and on 3 qubits.
+
+**On 3 qubits, the result is far from ideal.** A perfect machine would find the item 94.5% of the time, and Tuna-9 found it 53.3% of the time. On 2 qubits it came much closer. Every gate can go wrong, and the 3-qubit circuits have far more of them: 39 two-qubit gates each, against 2.
+
+**All three predictions were hits.** The results came out lower than predicted, which was the expected direction: barely for Bell and for 2 qubits, and by 10.7 points from the best guess for 3 qubits. That last hit says less than the other two, because [the range is wide](#why-the-3-qubit-prediction-is-a-range).
+
+| Searching for `10` | Searching for `110` |
+|---|---|
+| ![Histogram for 10, ideal beside measured on Tuna-9](images/histogram-10.png) | ![Histogram for 110, ideal beside measured on Tuna-9](images/histogram-110.png) |
+
+Right before sending, the newest numbers were checked 3 times, and we waited 2 times. Every check is in [results/looks.json](results/looks.json). Both times, Tuna-9 was being benchmarked.
+
+| Job | Sent (UTC) | Circuits | Returned counts |
+|---|---|---|---|
+| 1049970 | 2026-12-31 19:13 | `bell-zz`, `bell-xx`, `grover-00`, `grover-01`, `grover-10` | 5 of 5 |
+| 1049971 | 2026-12-31 19:13 | `grover-11`, `grover-000`, `grover-001`, `grover-010`, `grover-011` | 5 of 5 |
+| 1049972 | 2026-12-31 19:13 | `grover-100`, `grover-101`, `grover-110`, `grover-111` | 4 of 4 |
+
+The first two jobs ran back to back. The third started 11 minutes later, most likely because the lab was benchmarking Tuna-9 in between. The three count as [one run](docs/decisions.md#three-jobs-count-as-one-run), as agreed in advance.
+
+| Prediction | 3-qubit average, ideal | 3-qubit average, predicted | Why it was made | Scored |
+|---|---|---|---|---|
+| `2026-12-31-Tuna-9` | 94.5% | 45.3% to 69.4%, best guess 64.0% | First prediction | Yes, in force |
+
+Every answer is saved as it came in [results/jobs.json](results/jobs.json), and with only the digits of the item in [results/counts.json](results/counts.json) ([how an answer is read](docs/decisions.md#how-an-answer-is-read)).
+
 ## Simulator results
 
 ### Ideal simulator against theory
@@ -86,11 +130,7 @@ These numbers come from a saved snapshot of `ibm_kingston` dated 2026-04-15. The
 
 This is one simulation, and its random seed matters a little: over 16 seeds, the 3-qubit average ranged from 85.7% to 87.1% (from a one-off run, with no command to reproduce it). That is why the prediction is the average over those 16 seeds, not a single run.
 
-| Searching for `10` | Searching for `110` |
-|---|---|
-| ![Histogram for 10, ideal beside simulated](images/histogram-10.png) | ![Histogram for 110, ideal beside simulated](images/histogram-110.png) |
-
-Tuna-9 is noisier than this IBM snapshot, so expect lower numbers there. The next section says how much lower.
+Tuna-9 is noisier than this IBM snapshot, so lower numbers were expected there. The next section says how much lower.
 
 ## Predicted before the run
 
@@ -110,7 +150,7 @@ The prediction has to be public before anything is sent, on the same day (UTC):
 
 The two tolerances are judgement calls, not derived from data. The worst item is predicted too, but not scored. The expected direction is stated in advance: hardware comes out worse than predicted. A missed prediction does not fail the project, because passing depends only on the rules above.
 
-To check the order yourself after the run, compare the prediction's commit with the `started` times in `results/jobs.json`. Those come from Quantum Inspire. Commit dates come from the author's PC, so they are not proof on their own.
+To check the order yourself, compare [the prediction's commit](../../commit/61ce4e86bd45af4da9daf2c8cd95431339d42b2b) (16:54 UTC) with the `started` times in [results/jobs.json](results/jobs.json) (from 19:13 UTC). Those come from Quantum Inspire. Commit dates come from the author's PC, so they are not proof on their own.
 
 ### Why the 3-qubit prediction is a range
 
@@ -120,7 +160,7 @@ The 3-qubit circuits depend most on the two-qubit gate, and Tuna-9 does not publ
 - **High end:** the gate adds nothing beyond what the qubits lose by themselves over time.
 - **Best guess:** the gate causes 35% of it. That is the typical share on Tuna-17, another machine of the same lab, which publishes both numbers. It is only a rough guide: for single pairs of qubits there, the share ran from 12% to 140%. The best guess is written down but not scored.
 
-**The range is wide.** With the numbers of 18 to 31 December 2026, it would typically have run from about 36% to 63%, with a best guess of 57%. A hit on such a range says less than a hit on one number, so the result will also say how far it is from the best guess. A hit is also not the same as beating the classical 37.5%, because the low end is usually too low for that.
+**The range is wide.** With the numbers of 18 to 31 December 2026, it would typically have run from about 36% to 63%, with a best guess of 57%. A hit on such a range says less than a hit on one number, so the result also says how far it is from the best guess. A hit is also not the same as beating the classical 37.5%, because the low end is usually too low for that.
 
 **How often would the range hold?** At 52 moments in those two weeks, the range was compared with a simulated result 1.5 hours later. This was simulation against simulation, not real hardware:
 
@@ -143,7 +183,7 @@ py -3.12 -m venv .venv
 .venv\Scripts\python run.py figures
 ```
 
-`rehearse` checks all 14 circuits against theory, then goes through the prediction, noisy run and scoring on saved snapshots of two IBM machines. It takes about a minute or two, because it uses one seed instead of 16. In its tables, "Measured" means a second simulation, not hardware. `figures` redraws the diagrams and histograms in `images/`.
+`rehearse` checks all 14 circuits against theory, then goes through the prediction, noisy run and scoring on saved snapshots of two IBM machines. It takes about a minute or two, because it uses one seed instead of 16. In its tables, "Measured" means a second simulation, not hardware. `figures` redraws the diagrams and histograms in `images/`. The histograms now show the saved counts from Tuna-9.
 
 ### Check the range yourself
 
@@ -168,6 +208,8 @@ The tests take a few minutes. They need no account, and network access is blocke
 The `git config` line switches on a check that blocks any commit holding something that looks like a login token, an IBM CRN, an email address or a Quantum Inspire user number. It has to be run once in each clone. `requirements.txt` lists the packages this project uses directly, and `requirements-lock.txt` fixes the version of every package. The two files with `qi` in their name do the same for Quantum Inspire's tools.
 
 ## Running it on Tuna-9
+
+This is how the run of 2026-12-31 was done. It can't be repeated in this repo: its counts are final, so `predict` and `submit` now refuse.
 
 ### Once: Quantum Inspire's tools
 
@@ -240,7 +282,7 @@ Sending was interrupted. Every job that can run is saved in results/jobs.json, a
 
 ## The IBM code
 
-The run was first planned as one job on an IBM machine. It moved to Tuna-9 because the IBM account asks for a payment card. The IBM code still works, and stays in the repo.
+The run was first planned as one job on an IBM machine. It moved to Tuna-9 because the IBM account asks for a payment card. The IBM code still works, and stays in the repo. In this repo its `predict` refuses now too, because there is only one hardware run.
 
 With an IBM Quantum account saved on the PC ([how to](docs/research.md#3-connecting-on-the-free-plan)), all on the same day:
 
@@ -287,6 +329,7 @@ If you are not sure, keep the file. Deleting it while IBM has the job allows a s
 | `job.py`, `run.py` | The IBM job and its checks, and the commands around it |
 | `report.py`, `figures.py` | The text, tables and images for this README |
 | `private.py`, `.githooks/` | Keeping tokens, CRNs, email addresses and user numbers out of files and commits |
+| [predictions/](predictions/), [results/](results/) | The prediction with the 14 circuit texts, and what Tuna-9 returned |
 | [docs/decisions.md](docs/decisions.md) | Every rule, and why it was chosen |
 | [docs/quantum-inspire.md](docs/quantum-inspire.md) | The facts about Tuna-9 and Quantum Inspire, with sources |
 | [docs/research.md](docs/research.md) | The facts about IBM and Grover's search, with sources |
